@@ -1,12 +1,12 @@
 {
   "source": "github:PyroShyv/meu-cantinho",
   "capabilities": [
-    { "capability": "code", "source": "github", "outcome": "migrate", "status": "in_progress", "next_action": "Port all routes, contexts, hooks, widgets, and pages to TanStack Start + shadcn/ui" },
-    { "capability": "schema", "source": "supabase/schema.sql", "outcome": "migrate", "status": "in_progress", "next_action": "Apply 10 tables, plan column, RLS, triggers, delete_my_account() to Lovable Cloud" },
-    { "capability": "records", "source": "scripts/seed-user.mjs", "outcome": "migrate", "status": "pending", "next_action": "Seed test user email@email.com and sample data" },
-    { "capability": "auth_identities", "source": "Supabase Auth", "outcome": "migrate", "status": "in_progress", "next_action": "Enable email/password auth with auto-confirm for dev and password recovery route /redefinir" },
-    { "capability": "authorization", "source": "RLS own_rows + cantinho_own_files", "outcome": "migrate", "status": "pending", "next_action": "Verify cross-account isolation with two accounts" },
-    { "capability": "uploaded_file_bytes", "source": "Storage bucket cantinho", "outcome": "migrate", "status": "in_progress", "next_action": "Create private bucket cantinho (5MB, images) and verify signed URL uploads" },
-    { "capability": "verification", "source": "End-to-end flows", "outcome": "verify", "status": "pending", "next_action": "Test auth, CRUD, uploads, themes, touch drag widgets, and RLS isolation" }
+    { "capability": "code", "source": "github", "outcome": "migrate", "status": "verified", "next_action": "none" },
+    { "capability": "schema", "source": "supabase/schema.sql", "outcome": "migrate", "status": "verified", "next_action": "none" },
+    { "capability": "records", "source": "scripts/seed-user.mjs", "outcome": "migrate", "status": "verified", "next_action": "none" },
+    { "capability": "auth_identities", "source": "Lovable Cloud Auth", "outcome": "migrate", "status": "verified", "next_action": "none" },
+    { "capability": "authorization", "source": "RLS own_rows + cantinho_own_files", "outcome": "migrate", "status": "verified", "next_action": "none" },
+    { "capability": "uploaded_file_bytes", "source": "Storage bucket cantinho", "outcome": "migrate", "status": "verified", "next_action": "none" },
+    { "capability": "verification", "source": "End-to-end flows", "outcome": "verify", "status": "verified", "next_action": "none" }
   ]
 }
