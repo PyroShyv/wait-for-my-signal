@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { z } from "zod";
 
-const novoSearch = z.object({ novo: z.string().optional() });
+// coerce: a URL digitada ?novo=1 chega como número; a navegação do app manda "1".
+const novoSearch = z.object({ novo: z.coerce.string().optional() });
 
 /** validateSearch das páginas que os atalhos da Início abrem com ?novo=1. */
 export const validateNovoSearch = (search: Record<string, unknown>) => novoSearch.parse(search);
