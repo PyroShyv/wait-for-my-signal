@@ -13,14 +13,7 @@ import { signedUrl } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
 
 export type ThemeKey =
-  | "vintage"
-  | "coquette"
-  | "clean"
-  | "dark"
-  | "cottagecore"
-  | "minimalista"
-  | "pinterest"
-  | "soft";
+  "vintage" | "coquette" | "clean" | "dark" | "cottagecore" | "minimalista" | "pinterest" | "soft";
 
 export interface ThemeSpec {
   label: string;
@@ -163,7 +156,18 @@ export const RADII = {
   round: "1.75rem",
 } as const;
 
-export const PRESET_BRAND_ICONS = ["🎀", "🌷", "🧸", "☕", "🕯️", "🌙", "🦋", "🍓", "📖", "✨"] as const;
+export const PRESET_BRAND_ICONS = [
+  "🎀",
+  "🌷",
+  "🧸",
+  "☕",
+  "🕯️",
+  "🌙",
+  "🦋",
+  "🍓",
+  "📖",
+  "✨",
+] as const;
 
 export type WidgetSize = "sm" | "md" | "lg";
 export type WidgetType =
@@ -231,9 +235,12 @@ type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 interface CustomizationContextValue {
   cfg: CustomizationState;
-  save: (patch: Partial<Omit<CustomizationState, "layout_config">> & {
-    layout_config?: Partial<LayoutConfig>;
-  }) => void;
+  save: (
+    patch: Partial<Omit<CustomizationState, "layout_config">> & {
+      layout_config?: Partial<LayoutConfig>;
+    },
+  ) => void;
+  updateWidgets: (fn: (widgets: WidgetItem[]) => WidgetItem[]) => void;
   status: SaveStatus;
   ready: boolean;
 }
@@ -294,7 +301,9 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
         .maybeSingle();
       if (!alive) return;
       const rawLayout =
-        data?.layout_config && typeof data.layout_config === "object" && !Array.isArray(data.layout_config)
+        data?.layout_config &&
+        typeof data.layout_config === "object" &&
+        !Array.isArray(data.layout_config)
           ? (data.layout_config as Partial<LayoutConfig>)
           : {};
       const mergedLayout: LayoutConfig = {
@@ -356,6 +365,16 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
       }, 500);
     },
     [user],
+  );
+
+  /** Altera a lista de widgets partindo do estado mais recente, não do último render. */
+  const updateWidgets = useCallback(
+    (fn: (widgets: WidgetItem[]) => WidgetItem[]) => {
+      const current = ref.current.layout_config.widgets;
+      const next = fn(current);
+      if (next !== current) save({ layout_config: { widgets: next } });
+    },
+    [save],
   );
 
   useEffect(() => {
@@ -420,6 +439,8 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
   }, [cfg.background_url]);
 
   return (
-    <CustomCtx.Provider value={{ cfg, save, status, ready }}>{children}</CustomCtx.Provider>
+    <CustomCtx.Provider value={{ cfg, save, updateWidgets, status, ready }}>
+      {children}
+    </CustomCtx.Provider>
   );
 }

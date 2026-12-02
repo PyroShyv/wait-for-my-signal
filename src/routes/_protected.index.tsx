@@ -54,7 +54,7 @@ const SIZE_CLASS: Record<WidgetSize, string> = {
 
 function HomePage() {
   const { profile } = useAuth();
-  const { cfg, save, status } = useCustomization();
+  const { cfg, updateWidgets, status } = useCustomization();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -63,7 +63,6 @@ function HomePage() {
   const touchDragRef = useRef<string | null>(null);
 
   const widgets = cfg.layout_config.widgets;
-  const setWidgets = (next: WidgetItem[]) => save({ layout_config: { widgets: next } });
 
   const hour = new Date().getHours();
   const hello = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
@@ -72,44 +71,44 @@ function HomePage() {
 
   const reorder = (fromId: string, toId: string) => {
     if (fromId === toId) return;
-    const fromIdx = widgets.findIndex((w) => w.id === fromId);
-    const toIdx = widgets.findIndex((w) => w.id === toId);
-    if (fromIdx < 0 || toIdx < 0) return;
-    const next = [...widgets];
-    const [moved] = next.splice(fromIdx, 1);
-    if (!moved) return;
-    next.splice(toIdx, 0, moved);
-    setWidgets(next);
+    updateWidgets((ws) => {
+      const fromIdx = ws.findIndex((w) => w.id === fromId);
+      const toIdx = ws.findIndex((w) => w.id === toId);
+      if (fromIdx < 0 || toIdx < 0) return ws;
+      const next = [...ws];
+      const [moved] = next.splice(fromIdx, 1);
+      if (!moved) return ws;
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
   };
 
   const moveBy = (id: string, dir: -1 | 1) => {
-    const i = widgets.findIndex((w) => w.id === id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= widgets.length) return;
-    const next = [...widgets];
-    const a = next[i];
-    const b = next[j];
-    if (!a || !b) return;
-    next[i] = b;
-    next[j] = a;
-    setWidgets(next);
+    updateWidgets((ws) => {
+      const i = ws.findIndex((w) => w.id === id);
+      const a = ws[i];
+      const b = ws[i + dir];
+      if (i < 0 || !a || !b) return ws;
+      const next = [...ws];
+      next[i] = b;
+      next[i + dir] = a;
+      return next;
+    });
   };
 
-  const resize = (id: string) => {
-    setWidgets(
-      widgets.map((w) =>
+  const resize = (id: string) =>
+    updateWidgets((ws) =>
+      ws.map((w) =>
         w.id === id ? { ...w, size: SIZES[(SIZES.indexOf(w.size) + 1) % SIZES.length] ?? "sm" } : w,
       ),
     );
-  };
 
-  const updateWidgetData = (id: string, data: Record<string, unknown>) => {
-    setWidgets(widgets.map((w) => (w.id === id ? { ...w, data } : w)));
-  };
+  const updateWidgetData = (id: string, data: Record<string, unknown>) =>
+    updateWidgets((ws) => ws.map((w) => (w.id === id ? { ...w, data } : w)));
 
   const addWidget = (type: WidgetType) => {
     const size: WidgetSize = type === "memories" ? "md" : "sm";
-    setWidgets([...widgets, { id: crypto.randomUUID(), type, size }]);
+    updateWidgets((ws) => [...ws, { id: crypto.randomUUID(), type, size }]);
     setAdding(false);
   };
 
@@ -199,7 +198,12 @@ function HomePage() {
         </span>
         <div className="flex items-center gap-2">
           {editing && (
-            <Button variant="outline" size="sm" className="rounded-full" onClick={() => setAdding(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={() => setAdding(true)}
+            >
               <Plus className="mr-1 size-3.5" /> Adicionar widget
             </Button>
           )}
@@ -292,7 +296,7 @@ function HomePage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setWidgets(widgets.filter((x) => x.id !== w.id))}
+                  onClick={() => updateWidgets((ws) => ws.filter((x) => x.id !== w.id))}
                   aria-label="Remover widget"
                   className="rounded-full p-1 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
                 >
