@@ -1,15 +1,17 @@
 import { useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { z } from "zod";
+import { createFileRoute } from "@tanstack/react-router";
 import { FolderPlus, Image as ImageIcon, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/context/AuthContext";
 import { useTable } from "@/lib/data";
+import { useEditor, validateNovoSearch } from "@/lib/editor";
 import { fmtDate, today } from "@/lib/dates";
-import { removeFiles, SignedImg, uploadImage } from "@/lib/storage";
+import { IMAGE_ACCEPT, removeFiles, replaceImage, SignedImg } from "@/lib/storage";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
+import { NameDescForm } from "@/components/NameDescForm";
 import { EmptyState, PageHeader, PageLoading } from "@/components/PageHeader";
+import { FilterChips } from "@/components/FilterChips";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -27,10 +29,8 @@ type Memory = Database["public"]["Tables"]["memories"]["Row"];
 type Album = Database["public"]["Tables"]["albums"]["Row"];
 const NO_ALBUM = "__none__";
 
-const searchSchema = z.object({ novo: z.string().optional() });
-
 export const Route = createFileRoute("/_protected/fotos")({
-  validateSearch: (search) => searchSchema.parse(search),
+  validateSearch: validateNovoSearch,
   head: () => ({
     meta: [
       { title: "Minhas Fotos — Meu Cantinho" },
@@ -75,11 +75,10 @@ function MemoryForm({
     }
     setBusy(true);
     try {
-      let imageUrl = initial.image_url ?? "";
-      if (file && user) {
-        imageUrl = await uploadImage(user.id, file, "lembrancas");
-        if (initial.image_url) void removeFiles(initial.image_url);
-      }
+      const imageUrl =
+        file && user
+          ? await replaceImage(user.id, file, "lembrancas", initial.image_url)
+          : (initial.image_url ?? "");
       const ok = await onSave({
         title: title.trim(),
         description: description.trim() || null,
@@ -101,7 +100,7 @@ function MemoryForm({
         <Input
           id="mem-file"
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif"
+          accept={IMAGE_ACCEPT}
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />
         <p className="text-xs text-muted-foreground">JPG, PNG, WEBP ou GIF até 5 MB</p>
@@ -163,79 +162,14 @@ function MemoryForm({
   );
 }
 
-function AlbumForm({
-  initial,
-  onSave,
-  onClose,
-}: {
-  initial: Partial<Album>;
-  onSave: (vals: Record<string, unknown>) => Promise<Album | null>;
-  onClose: () => void;
-}) {
-  const [title, setTitle] = useState(initial.title ?? "");
-  const [description, setDescription] = useState(initial.description ?? "");
-  const [busy, setBusy] = useState(false);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) {
-      toast.error("Dê um nome ao álbum.");
-      return;
-    }
-    setBusy(true);
-    const ok = await onSave({ title: title.trim(), description: description.trim() || null });
-    setBusy(false);
-    if (ok) onClose();
-  };
-
-  return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-      <div className="space-y-1.5">
-        <Label htmlFor="album-title">Nome</Label>
-        <Input
-          id="album-title"
-          autoFocus
-          maxLength={80}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="album-desc">Descrição</Label>
-        <Textarea
-          id="album-desc"
-          rows={2}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-      </div>
-      <div className="flex justify-end gap-2 pt-2">
-        <Button type="button" variant="outline" className="rounded-full" onClick={onClose}>
-          Cancelar
-        </Button>
-        <Button type="submit" className="rounded-full" disabled={busy}>
-          {busy ? "Salvando…" : "Salvar"}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 function PhotosPage() {
-  const { novo } = Route.useSearch();
-  const navigate = useNavigate();
   const mem = useTable("memories", { order: "memory_date", asc: false });
   const alb = useTable("albums", { order: "created_at", asc: true });
   const { confirm, dialog } = useConfirmDialog();
   const [album, setAlbum] = useState("");
-  const [editing, setEditing] = useState<Partial<Memory> | null>(novo ? {} : null);
+  const { editing, setEditing, close: closeMemoryModal } = useEditor<Memory>();
   const [albumEdit, setAlbumEdit] = useState<Partial<Album> | null>(null);
   const [viewing, setViewing] = useState<Memory | null>(null);
-
-  const closeMemoryModal = () => {
-    setEditing(null);
-    if (novo) void navigate({ to: "/fotos", search: {}, replace: true });
-  };
 
   const currentAlbum = alb.rows.find((a) => a.id === album);
   const list = mem.rows.filter((m) => !album || m.album_id === album);
@@ -251,11 +185,7 @@ function PhotosPage() {
   };
 
   const deleteAlbum = async (a: Album) => {
-    if (
-      await confirm(
-        `Excluir o álbum “${a.title}”? As fotos continuam salvas em “Todas”.`,
-      )
-    ) {
+    if (await confirm(`Excluir o álbum “${a.title}”? As fotos continuam salvas em “Todas”.`)) {
       if (await alb.remove(a.id)) {
         setAlbum("");
         void mem.reload();
@@ -276,25 +206,11 @@ function PhotosPage() {
       </PageHeader>
 
       <div className="mb-4 flex flex-wrap gap-2">
-        <Button
-          variant={!album ? "default" : "outline"}
-          size="sm"
-          className="rounded-full"
-          onClick={() => setAlbum("")}
-        >
-          Todas
-        </Button>
-        {alb.rows.map((a) => (
-          <Button
-            key={a.id}
-            variant={album === a.id ? "default" : "outline"}
-            size="sm"
-            className="rounded-full"
-            onClick={() => setAlbum(a.id)}
-          >
-            {a.title}
-          </Button>
-        ))}
+        <FilterChips
+          options={[["", "Todas"], ...alb.rows.map((a) => [a.id, a.title] as const)]}
+          value={album}
+          onChange={setAlbum}
+        />
       </div>
 
       {currentAlbum && (
@@ -340,7 +256,11 @@ function PhotosPage() {
               onClick={() => setViewing(m)}
               className="cantinho-card polaroid-card cursor-pointer border bg-card p-2.5"
             >
-              <SignedImg path={m.image_url} alt={m.title} className="w-full rounded-lg object-cover" />
+              <SignedImg
+                path={m.image_url}
+                alt={m.title}
+                className="w-full rounded-lg object-cover"
+              />
               <figcaption className="mt-2 px-1">
                 <div className="font-medium text-foreground">{m.title}</div>
                 <div className="text-xs text-muted-foreground">{fmtDate(m.memory_date)}</div>
@@ -367,7 +287,9 @@ function PhotosPage() {
                 {viewing.album_id &&
                   ` · ${alb.rows.find((a) => a.id === viewing.album_id)?.title ?? ""}`}
               </p>
-              {viewing.description && <p className="text-sm text-foreground">{viewing.description}</p>}
+              {viewing.description && (
+                <p className="text-sm text-foreground">{viewing.description}</p>
+              )}
               <div className="flex flex-wrap justify-end gap-2 pt-2">
                 {viewing.album_id && (
                   <Button
@@ -436,8 +358,12 @@ function PhotosPage() {
             </DialogTitle>
           </DialogHeader>
           {albumEdit && (
-            <AlbumForm
-              initial={albumEdit}
+            <NameDescForm
+              idPrefix="album"
+              nameKey="title"
+              initialName={albumEdit.title}
+              initialDescription={albumEdit.description}
+              emptyMessage="Dê um nome ao álbum."
               onClose={() => setAlbumEdit(null)}
               onSave={(vals) => (albumEdit.id ? alb.update(albumEdit.id, vals) : alb.add(vals))}
             />

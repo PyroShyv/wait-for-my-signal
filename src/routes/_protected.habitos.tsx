@@ -16,13 +16,11 @@ import type { Database } from "@/integrations/supabase/types";
 import { useHabits } from "@/lib/data";
 import { addDays, formatMonthYear, iso, today } from "@/lib/dates";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
+import { NameDescForm } from "@/components/NameDescForm";
 import { EmptyState, PageHeader, PageLoading } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 type Habit = Database["public"]["Tables"]["habits"]["Row"];
@@ -38,65 +36,6 @@ export const Route = createFileRoute("/_protected/habitos")({
   }),
   component: HabitsPage,
 });
-
-function HabitForm({
-  initial,
-  onSave,
-  onClose,
-}: {
-  initial: Partial<Habit>;
-  onSave: (vals: Record<string, unknown>) => Promise<Habit | null>;
-  onClose: () => void;
-}) {
-  const [name, setName] = useState(initial.name ?? "");
-  const [description, setDescription] = useState(initial.description ?? "");
-  const [busy, setBusy] = useState(false);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) {
-      toast.error("Dê um nome ao hábito.");
-      return;
-    }
-    setBusy(true);
-    const ok = await onSave({ name: name.trim(), description: description.trim() || null });
-    setBusy(false);
-    if (ok) onClose();
-  };
-
-  return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-      <div className="space-y-1.5">
-        <Label htmlFor="habit-name">Nome</Label>
-        <Input
-          id="habit-name"
-          autoFocus
-          maxLength={80}
-          placeholder="Leitura, hidratação, estudos…"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="habit-desc">Descrição</Label>
-        <Textarea
-          id="habit-desc"
-          rows={2}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-      </div>
-      <div className="flex justify-end gap-2 pt-2">
-        <Button type="button" variant="outline" className="rounded-full" onClick={onClose}>
-          Cancelar
-        </Button>
-        <Button type="submit" className="rounded-full" disabled={busy}>
-          {busy ? "Salvando…" : "Salvar"}
-        </Button>
-      </div>
-    </form>
-  );
-}
 
 function MonthlyHistoryDialog({
   habit,
@@ -376,8 +315,13 @@ function HabitsPage() {
             </DialogTitle>
           </DialogHeader>
           {editing && (
-            <HabitForm
-              initial={editing}
+            <NameDescForm
+              idPrefix="habit"
+              nameKey="name"
+              initialName={editing.name}
+              initialDescription={editing.description}
+              placeholder="Leitura, hidratação, estudos…"
+              emptyMessage="Dê um nome ao hábito."
               onClose={() => setEditing(null)}
               onSave={(vals) => (editing.id ? h.update(editing.id, vals) : h.add(vals))}
             />

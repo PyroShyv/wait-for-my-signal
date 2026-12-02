@@ -3,14 +3,10 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Flame, ImagePlus, Music, Palette, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
-import {
-  useCustomization,
-  type WidgetItem,
-  type WidgetType,
-} from "@/context/CustomizationContext";
+import { useCustomization, type WidgetItem, type WidgetType } from "@/context/CustomizationContext";
 import { useHabits, useTable } from "@/lib/data";
 import { iso, today } from "@/lib/dates";
-import { SignedImg, uploadImage } from "@/lib/storage";
+import { IMAGE_ACCEPT, SignedImg, uploadImage } from "@/lib/storage";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -174,7 +170,9 @@ function CalendarWidget() {
   return (
     <div>
       <WidgetHead
-        title={now.toLocaleDateString("pt-BR", { month: "long" }).replace(/^./, (c) => c.toUpperCase())}
+        title={now
+          .toLocaleDateString("pt-BR", { month: "long" })
+          .replace(/^./, (c) => c.toUpperCase())}
       />
       <div className="grid grid-cols-7 gap-1 text-center text-xs">
         {["D", "S", "T", "Q", "Q", "S", "S"].map((d, i) => (
@@ -232,10 +230,17 @@ function TasksWidget() {
                 onCheckedChange={() => void update(t.id, { completed: !t.completed })}
                 aria-label={`Concluir ${t.title}`}
               />
-              <span className={cn("min-w-0 flex-1 truncate", t.completed && "line-through opacity-55")}>
+              <span
+                className={cn("min-w-0 flex-1 truncate", t.completed && "line-through opacity-55")}
+              >
                 {t.title}
               </span>
-              <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", `prio-${t.priority}`)}>
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                  `prio-${t.priority}`,
+                )}
+              >
                 {PRIO_LABELS[t.priority] ?? t.priority}
               </span>
             </div>
@@ -250,7 +255,13 @@ function TasksWidget() {
           placeholder="Nova tarefa rápida…"
           className="h-8 text-xs"
         />
-        <Button type="submit" size="icon" variant="secondary" className="size-8 shrink-0 rounded-full" aria-label="Adicionar tarefa">
+        <Button
+          type="submit"
+          size="icon"
+          variant="secondary"
+          className="size-8 shrink-0 rounded-full"
+          aria-label="Adicionar tarefa"
+        >
           <Plus className="size-4" />
         </Button>
       </form>
@@ -272,7 +283,11 @@ function GoalsWidget() {
           {list.map((g) => (
             <div key={g.id} className="flex items-center gap-2.5">
               {g.image_url && (
-                <SignedImg path={g.image_url} alt={g.title} className="size-12 shrink-0 rounded-lg object-cover" />
+                <SignedImg
+                  path={g.image_url}
+                  alt={g.title}
+                  className="size-12 shrink-0 rounded-lg object-cover"
+                />
               )}
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium text-foreground">{g.title}</div>
@@ -450,7 +465,12 @@ function MusicWidget({
             allow="encrypted-media; autoplay"
             loading="lazy"
           />
-          <Button variant="outline" size="sm" className="rounded-full" onClick={() => onData({ url: "" })}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-full"
+            onClick={() => onData({ url: "" })}
+          >
             Trocar playlist
           </Button>
         </>
@@ -522,7 +542,7 @@ function StickerWidget({
         <input
           type="file"
           hidden
-          accept="image/png,image/webp,image/gif,image/jpeg"
+          accept={IMAGE_ACCEPT}
           onChange={(e) => {
             void handleUpload(e.target.files?.[0]);
             e.target.value = "";

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
-import { AuthShell, translateAuthError } from "@/components/AuthShell";
+import { AuthShell, checkPassword, translateAuthError } from "@/components/AuthShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,12 +41,9 @@ function ResetPasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr("");
-    if (password.length < 8) {
-      setErr("A senha precisa ter ao menos 8 caracteres.");
-      return;
-    }
-    if (password !== confirm) {
-      setErr("As senhas não conferem.");
+    const pwError = checkPassword(password, confirm);
+    if (pwError) {
+      setErr(pwError);
       return;
     }
     setBusy(true);
@@ -102,7 +99,10 @@ function ResetPasswordPage() {
           />
         </div>
         {err && (
-          <div role="alert" className="rounded-xl bg-destructive/15 px-3 py-2 text-sm text-destructive">
+          <div
+            role="alert"
+            className="rounded-xl bg-destructive/15 px-3 py-2 text-sm text-destructive"
+          >
             {err}
           </div>
         )}

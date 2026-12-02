@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { z } from "zod";
+import { createFileRoute } from "@tanstack/react-router";
 import { BookOpen, ImagePlus, Plus, Search, Star, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/context/AuthContext";
 import { useTable } from "@/lib/data";
+import { useEditor, validateNovoSearch } from "@/lib/editor";
 import { fmtDate, today } from "@/lib/dates";
-import { removeFiles, SignedImg, uploadImage } from "@/lib/storage";
+import { IMAGE_ACCEPT, removeFiles, SignedImg, uploadImage } from "@/lib/storage";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState, PageHeader, PageLoading } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -22,10 +22,8 @@ import { cn } from "@/lib/utils";
 type DiaryEntry = Database["public"]["Tables"]["diary_entries"]["Row"];
 const DRAFT_KEY = "meu-cantinho:diary-new-draft";
 
-const searchSchema = z.object({ novo: z.string().optional() });
-
 export const Route = createFileRoute("/_protected/diario")({
-  validateSearch: (search) => searchSchema.parse(search),
+  validateSearch: validateNovoSearch,
   head: () => ({
     meta: [
       { title: "Diário — Meu Cantinho" },
@@ -277,7 +275,7 @@ function DiaryEditorDialog({
                   type="file"
                   hidden
                   multiple
-                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  accept={IMAGE_ACCEPT}
                   onChange={(e) => {
                     void addPhotos(e.target.files);
                     e.target.value = "";
@@ -292,11 +290,7 @@ function DiaryEditorDialog({
               {id ? "Fechar" : "Cancelar"}
             </Button>
             {!id && (
-              <Button
-                className="rounded-full"
-                disabled={busy}
-                onClick={() => void manualSave()}
-              >
+              <Button className="rounded-full" disabled={busy} onClick={() => void manualSave()}>
                 {busy ? "Salvando…" : "Salvar entrada"}
               </Button>
             )}
@@ -308,32 +302,22 @@ function DiaryEditorDialog({
 }
 
 function DiaryPage() {
-  const { novo } = Route.useSearch();
-  const navigate = useNavigate();
   const { rows, loading, add, remove, update, reload } = useTable("diary_entries", {
     order: "entry_date",
     asc: false,
   });
   const { confirm, dialog } = useConfirmDialog();
-  const [editing, setEditing] = useState<Partial<DiaryEntry> | null>(novo ? {} : null);
+  const { editing, setEditing, close: closeEditor } = useEditor<DiaryEntry>(() => void reload());
   const [query, setQuery] = useState("");
   const [oldestFirst, setOldestFirst] = useState(false);
   const [onlyFav, setOnlyFav] = useState(false);
-
-  const closeEditor = () => {
-    setEditing(null);
-    void reload();
-    if (novo) void navigate({ to: "/diario", search: {}, replace: true });
-  };
 
   const list = useMemo(() => {
     const term = query.trim().toLowerCase();
     const filtered = rows.filter(
       (e) =>
         (!onlyFav || e.is_favorite) &&
-        (!term ||
-          e.title.toLowerCase().includes(term) ||
-          e.content.toLowerCase().includes(term)),
+        (!term || e.title.toLowerCase().includes(term) || e.content.toLowerCase().includes(term)),
     );
     return oldestFirst ? [...filtered].reverse() : filtered;
   }, [rows, query, oldestFirst, onlyFav]);

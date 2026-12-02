@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/context/AuthContext";
-import { AuthShell, isValidEmail, translateAuthError } from "@/components/AuthShell";
+import { AuthShell, checkPassword, isValidEmail, translateAuthError } from "@/components/AuthShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -47,12 +47,9 @@ function RegisterPage() {
       setErr("Informe um e-mail válido.");
       return;
     }
-    if (password.length < 8) {
-      setErr("A senha precisa ter ao menos 8 caracteres.");
-      return;
-    }
-    if (password !== confirm) {
-      setErr("As senhas não conferem.");
+    const pwError = checkPassword(password, confirm);
+    if (pwError) {
+      setErr(pwError);
       return;
     }
     setBusy(true);
@@ -125,7 +122,10 @@ function RegisterPage() {
           />
         </div>
         {err && (
-          <div role="alert" className="rounded-xl bg-destructive/15 px-3 py-2 text-sm text-destructive">
+          <div
+            role="alert"
+            className="rounded-xl bg-destructive/15 px-3 py-2 text-sm text-destructive"
+          >
             {err}
           </div>
         )}

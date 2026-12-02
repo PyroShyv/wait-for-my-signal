@@ -11,8 +11,9 @@ import {
   useCustomization,
   type ThemeKey,
 } from "@/context/CustomizationContext";
-import { removeFiles, SignedImg, uploadImage } from "@/lib/storage";
+import { IMAGE_ACCEPT, removeFiles, replaceImage, SignedImg, uploadImage } from "@/lib/storage";
 import { PageHeader } from "@/components/PageHeader";
+import { FilterChips } from "@/components/FilterChips";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -32,7 +33,10 @@ export const Route = createFileRoute("/_protected/personalizar")({
       { title: "Personalização — Meu Cantinho" },
       { name: "description", content: "Personalize temas, cores, fontes e papel de parede." },
       { property: "og:title", content: "Personalização — Meu Cantinho" },
-      { property: "og:description", content: "Personalize temas, cores, fontes e papel de parede." },
+      {
+        property: "og:description",
+        content: "Personalize temas, cores, fontes e papel de parede.",
+      },
     ],
   }),
   component: CustomizePage,
@@ -47,8 +51,7 @@ function CustomizePage() {
   const handleWallpaper = async (file?: File) => {
     if (!file || !user) return;
     try {
-      const path = await uploadImage(user.id, file, "papel-de-parede");
-      if (cfg.background_url) void removeFiles(cfg.background_url);
+      const path = await replaceImage(user.id, file, "papel-de-parede", cfg.background_url);
       save({ background_url: path });
       toast.success("Papel de parede atualizado.");
     } catch (err) {
@@ -256,23 +259,15 @@ function CustomizePage() {
         <CardContent className="space-y-3 p-5">
           <h3 className="font-display text-lg font-semibold">Formato dos cartões</h3>
           <div className="flex flex-wrap gap-2">
-            {(
-              [
+            <FilterChips
+              options={[
                 ["square", "Retos"],
                 ["soft", "Suaves"],
                 ["round", "Bem redondos"],
-              ] as const
-            ).map(([k, label]) => (
-              <Button
-                key={k}
-                variant={lc.cardStyle === k ? "default" : "outline"}
-                size="sm"
-                className="rounded-full"
-                onClick={() => save({ layout_config: { cardStyle: k } })}
-              >
-                {label}
-              </Button>
-            ))}
+              ]}
+              value={lc.cardStyle}
+              onChange={(k) => save({ layout_config: { cardStyle: k } })}
+            />
           </div>
         </CardContent>
       </Card>
@@ -291,7 +286,9 @@ function CustomizePage() {
                   aria-label={`Escolher ícone ${icon}`}
                   className={cn(
                     "flex size-10 items-center justify-center rounded-xl border text-xl transition-transform hover:scale-105",
-                    lc.brandIcon === icon ? "border-primary bg-secondary ring-2 ring-primary/30" : "bg-card",
+                    lc.brandIcon === icon
+                      ? "border-primary bg-secondary ring-2 ring-primary/30"
+                      : "bg-card",
                   )}
                 >
                   {icon}
@@ -324,7 +321,7 @@ function CustomizePage() {
                 <input
                   type="file"
                   hidden
-                  accept="image/png,image/webp,image/gif,image/jpeg"
+                  accept={IMAGE_ACCEPT}
                   onChange={(e) => {
                     void handleAddSticker(e.target.files?.[0]);
                     e.target.value = "";
@@ -353,7 +350,7 @@ function CustomizePage() {
               <input
                 type="file"
                 hidden
-                accept="image/jpeg,image/png,image/webp"
+                accept={IMAGE_ACCEPT}
                 onChange={(e) => {
                   void handleWallpaper(e.target.files?.[0]);
                   e.target.value = "";

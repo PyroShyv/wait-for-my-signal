@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { z } from "zod";
+import { createFileRoute } from "@tanstack/react-router";
 import { CheckSquare, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Database } from "@/integrations/supabase/types";
 import { useTable } from "@/lib/data";
+import { useEditor, validateNovoSearch } from "@/lib/editor";
 import { fmtDate, today } from "@/lib/dates";
 import { PRIO_LABELS } from "@/components/Widgets";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState, PageHeader, PageLoading } from "@/components/PageHeader";
+import { FilterChips } from "@/components/FilterChips";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -29,10 +30,8 @@ const RANK: Record<string, number> = { alta: 0, media: 1, baixa: 2 };
 const CATEGORIES = ["Casa", "Estudos", "Trabalho", "Saúde", "Pessoal", "Outros"] as const;
 const NONE = "__none__";
 
-const searchSchema = z.object({ novo: z.string().optional() });
-
 export const Route = createFileRoute("/_protected/tarefas")({
-  validateSearch: (search) => searchSchema.parse(search),
+  validateSearch: validateNovoSearch,
   head: () => ({
     meta: [
       { title: "Tarefas — Meu Cantinho" },
@@ -154,18 +153,11 @@ function TaskForm({
 }
 
 function TasksPage() {
-  const { novo } = Route.useSearch();
-  const navigate = useNavigate();
   const { rows, loading, add, update, remove } = useTable("tasks");
   const { confirm, dialog } = useConfirmDialog();
-  const [editing, setEditing] = useState<Partial<Task> | null>(novo ? {} : null);
+  const { editing, setEditing, close: closeModal } = useEditor<Task>();
   const [filter, setFilter] = useState<"pendentes" | "concluidas" | "todas">("pendentes");
   const [category, setCategory] = useState(NONE);
-
-  const closeModal = () => {
-    setEditing(null);
-    if (novo) void navigate({ to: "/tarefas", search: {}, replace: true });
-  };
 
   const list = useMemo(
     () =>
@@ -204,23 +196,15 @@ function TasksPage() {
       </PageHeader>
 
       <div className="mb-5 flex flex-wrap items-center gap-2">
-        {(
-          [
+        <FilterChips
+          options={[
             ["pendentes", "Pendentes"],
             ["concluidas", "Concluídas"],
             ["todas", "Todas"],
-          ] as const
-        ).map(([k, label]) => (
-          <Button
-            key={k}
-            variant={filter === k ? "default" : "outline"}
-            size="sm"
-            className="rounded-full"
-            onClick={() => setFilter(k)}
-          >
-            {label}
-          </Button>
-        ))}
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
         <Select value={category} onValueChange={setCategory}>
           <SelectTrigger className="h-9 w-48 rounded-full" aria-label="Filtrar por categoria">
             <SelectValue placeholder="Todas as categorias" />
@@ -268,14 +252,23 @@ function TasksPage() {
                 <div className="mt-0.5 flex flex-wrap gap-3 text-xs text-muted-foreground">
                   {t.category && <span>{t.category}</span>}
                   {t.due_date && (
-                    <span className={cn(!t.completed && t.due_date < todayIso && "text-destructive font-medium")}>
+                    <span
+                      className={cn(
+                        !t.completed && t.due_date < todayIso && "text-destructive font-medium",
+                      )}
+                    >
                       📅 {fmtDate(t.due_date)}
                     </span>
                   )}
                   {t.description && <span className="truncate">{t.description}</span>}
                 </div>
               </div>
-              <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", `prio-${t.priority}`)}>
+              <span
+                className={cn(
+                  "rounded-full px-2.5 py-0.5 text-xs font-medium",
+                  `prio-${t.priority}`,
+                )}
+              >
                 {PRIO_LABELS[t.priority] ?? t.priority}
               </span>
               <Button

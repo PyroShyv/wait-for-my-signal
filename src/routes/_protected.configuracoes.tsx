@@ -4,7 +4,13 @@ import { Crown, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/context/AuthContext";
-import { listAllUserFiles, removeFiles, SignedImg, uploadImage } from "@/lib/storage";
+import {
+  IMAGE_ACCEPT,
+  listAllUserFiles,
+  removeFiles,
+  replaceImage,
+  SignedImg,
+} from "@/lib/storage";
 import { PageHeader } from "@/components/PageHeader";
 import {
   AlertDialog,
@@ -17,6 +23,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { checkPassword } from "@/components/AuthShell";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -70,8 +77,7 @@ function SettingsPage() {
   const handleAvatar = async (file?: File) => {
     if (!file) return;
     try {
-      const path = await uploadImage(user.id, file, "perfil");
-      if (profile?.avatar_url) void removeFiles(profile.avatar_url);
+      const path = await replaceImage(user.id, file, "perfil", profile?.avatar_url);
       const { error } = await supabase
         .from("profiles")
         .update({ avatar_url: path })
@@ -86,12 +92,9 @@ function SettingsPage() {
 
   const changePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pw.length < 8) {
-      toast.error("A senha precisa ter ao menos 8 caracteres.");
-      return;
-    }
-    if (pw !== pwConfirm) {
-      toast.error("As senhas não conferem.");
+    const pwError = checkPassword(pw, pwConfirm);
+    if (pwError) {
+      toast.error(pwError);
       return;
     }
     const { error } = await updatePassword(pw);
@@ -155,7 +158,7 @@ function SettingsPage() {
               <input
                 type="file"
                 hidden
-                accept="image/jpeg,image/png,image/webp"
+                accept={IMAGE_ACCEPT}
                 onChange={(e) => {
                   void handleAvatar(e.target.files?.[0]);
                   e.target.value = "";
@@ -224,11 +227,7 @@ function SettingsPage() {
             <Button variant="outline" className="rounded-full" onClick={() => void handleSignOut()}>
               <LogOut className="mr-1.5 size-4" /> Sair
             </Button>
-            <Button
-              variant="destructive"
-              className="rounded-full"
-              onClick={() => setDelOpen(true)}
-            >
+            <Button variant="destructive" className="rounded-full" onClick={() => setDelOpen(true)}>
               Excluir minha conta e dados
             </Button>
           </div>

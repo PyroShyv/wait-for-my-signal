@@ -2,9 +2,11 @@ import { useEffect, useState, type ImgHTMLAttributes } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
-export const BUCKET = "cantinho";
+const BUCKET = "cantinho";
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
+/** Valor do atributo `accept` dos inputs de imagem. */
+export const IMAGE_ACCEPT = ALLOWED_TYPES.join(",");
 const EXT: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -42,7 +44,21 @@ export async function uploadImage(userId: string, file: File, folder = "geral"):
   return path;
 }
 
-export async function removeFiles(paths: string | (string | null | undefined)[] | null | undefined) {
+/** Envia a nova imagem e apaga a antiga, se houver. Devolve o caminho novo. */
+export async function replaceImage(
+  userId: string,
+  file: File,
+  folder: string,
+  oldPath?: string | null,
+): Promise<string> {
+  const path = await uploadImage(userId, file, folder);
+  if (oldPath) void removeFiles(oldPath);
+  return path;
+}
+
+export async function removeFiles(
+  paths: string | (string | null | undefined)[] | null | undefined,
+) {
   const raw = Array.isArray(paths) ? paths : [paths];
   const list = raw.filter((p): p is string => Boolean(p && !p.startsWith("http")));
   if (list.length > 0) {

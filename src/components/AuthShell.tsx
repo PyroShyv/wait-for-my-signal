@@ -23,6 +23,13 @@ export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
+/** Regra de senha do app; devolve a mensagem de erro ou null. */
+export function checkPassword(password: string, confirm: string): string | null {
+  if (password.length < 8) return "A senha precisa ter ao menos 8 caracteres.";
+  if (password !== confirm) return "As senhas não conferem.";
+  return null;
+}
+
 export function AuthShell({
   title,
   children,

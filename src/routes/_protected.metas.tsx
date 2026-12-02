@@ -1,15 +1,16 @@
 import { useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { z } from "zod";
+import { createFileRoute } from "@tanstack/react-router";
 import { CheckCircle2, Pencil, Plus, Target, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/context/AuthContext";
 import { useTable } from "@/lib/data";
+import { useEditor, validateNovoSearch } from "@/lib/editor";
 import { fmtDate } from "@/lib/dates";
-import { removeFiles, SignedImg, uploadImage } from "@/lib/storage";
+import { IMAGE_ACCEPT, removeFiles, replaceImage, SignedImg } from "@/lib/storage";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState, PageHeader, PageLoading } from "@/components/PageHeader";
+import { FilterChips } from "@/components/FilterChips";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,10 +22,8 @@ import { Textarea } from "@/components/ui/textarea";
 
 type Goal = Database["public"]["Tables"]["goals"]["Row"];
 
-const searchSchema = z.object({ novo: z.string().optional() });
-
 export const Route = createFileRoute("/_protected/metas")({
-  validateSearch: (search) => searchSchema.parse(search),
+  validateSearch: validateNovoSearch,
   head: () => ({
     meta: [
       { title: "Metas — Meu Cantinho" },
@@ -61,11 +60,10 @@ function GoalForm({
     }
     setBusy(true);
     try {
-      let imageUrl = initial.image_url ?? null;
-      if (file && user) {
-        imageUrl = await uploadImage(user.id, file, "metas");
-        if (initial.image_url) void removeFiles(initial.image_url);
-      }
+      const imageUrl =
+        file && user
+          ? await replaceImage(user.id, file, "metas", initial.image_url)
+          : (initial.image_url ?? null);
       const clamped = Math.min(100, Math.max(0, Math.round(progress)));
       const ok = await onSave({
         title: title.trim(),
@@ -129,7 +127,7 @@ function GoalForm({
         <Input
           id="goal-img"
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif"
+          accept={IMAGE_ACCEPT}
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />
         <p className="text-xs text-muted-foreground">JPG, PNG, WEBP ou GIF até 5 MB</p>
@@ -147,17 +145,10 @@ function GoalForm({
 }
 
 function GoalsPage() {
-  const { novo } = Route.useSearch();
-  const navigate = useNavigate();
   const { rows, loading, add, update, remove } = useTable("goals");
   const { confirm, dialog } = useConfirmDialog();
-  const [editing, setEditing] = useState<Partial<Goal> | null>(novo ? {} : null);
+  const { editing, setEditing, close: closeModal } = useEditor<Goal>();
   const [tab, setTab] = useState<"andamento" | "concluidas">("andamento");
-
-  const closeModal = () => {
-    setEditing(null);
-    if (novo) void navigate({ to: "/metas", search: {}, replace: true });
-  };
 
   const list = rows.filter((g) => (tab === "andamento" ? !g.completed : g.completed));
 
@@ -184,22 +175,14 @@ function GoalsPage() {
       </PageHeader>
 
       <div className="mb-5 flex gap-2">
-        <Button
-          variant={tab === "andamento" ? "default" : "outline"}
-          size="sm"
-          className="rounded-full"
-          onClick={() => setTab("andamento")}
-        >
-          Em andamento
-        </Button>
-        <Button
-          variant={tab === "concluidas" ? "default" : "outline"}
-          size="sm"
-          className="rounded-full"
-          onClick={() => setTab("concluidas")}
-        >
-          Concluídas
-        </Button>
+        <FilterChips
+          options={[
+            ["andamento", "Em andamento"],
+            ["concluidas", "Concluídas"],
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
       </div>
 
       {loading ? (

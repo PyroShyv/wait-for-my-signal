@@ -5,10 +5,11 @@ import { toast } from "sonner";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/context/AuthContext";
 import { useTable } from "@/lib/data";
-import { removeFiles, SignedImg, uploadImage } from "@/lib/storage";
+import { IMAGE_ACCEPT, removeFiles, replaceImage, SignedImg } from "@/lib/storage";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState, PageHeader, PageLoading } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
+import { FilterChips } from "@/components/FilterChips";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -83,11 +84,10 @@ function FavForm({
     }
     setBusy(true);
     try {
-      let imageUrl = initial.image_url ?? null;
-      if (file && user) {
-        imageUrl = await uploadImage(user.id, file, "favoritos");
-        if (initial.image_url) void removeFiles(initial.image_url);
-      }
+      const imageUrl =
+        file && user
+          ? await replaceImage(user.id, file, "favoritos", initial.image_url)
+          : (initial.image_url ?? null);
       const ok = await onSave({
         type,
         title: title.trim(),
@@ -142,7 +142,7 @@ function FavForm({
         <Input
           id="fav-img"
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif"
+          accept={IMAGE_ACCEPT}
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />
       </div>
@@ -182,25 +182,11 @@ function FavoritesPage() {
       </PageHeader>
 
       <div className="mb-5 flex flex-wrap gap-2">
-        <Button
-          variant={!typeFilter ? "default" : "outline"}
-          size="sm"
-          className="rounded-full"
-          onClick={() => setTypeFilter("")}
-        >
-          Todos
-        </Button>
-        {Object.entries(FAV_TYPES).map(([k, l]) => (
-          <Button
-            key={k}
-            variant={typeFilter === k ? "default" : "outline"}
-            size="sm"
-            className="rounded-full"
-            onClick={() => setTypeFilter(k)}
-          >
-            {l}
-          </Button>
-        ))}
+        <FilterChips
+          options={[["", "Todos"], ...Object.entries(FAV_TYPES)]}
+          value={typeFilter}
+          onChange={setTypeFilter}
+        />
       </div>
 
       {loading ? (
