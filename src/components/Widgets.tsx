@@ -567,7 +567,7 @@ export function WidgetRenderer({
 
   switch (widget.type) {
     case "weather":
-      return <WeatherWidget data={widget.data} onData={updateData} />;
+      return <WeatherWidget data={widget.data ?? {}} onData={updateData} />;
     case "calendar":
       return <CalendarWidget />;
     case "tasks":
@@ -581,11 +581,11 @@ export function WidgetRenderer({
     case "quote":
       return <QuoteWidget />;
     case "notes":
-      return <NotesWidget data={widget.data} onData={updateData} />;
+      return <NotesWidget data={widget.data ?? {}} onData={updateData} />;
     case "music":
-      return <MusicWidget data={widget.data} onData={updateData} />;
+      return <MusicWidget data={widget.data ?? {}} onData={updateData} />;
     case "sticker":
-      return <StickerWidget data={widget.data} onData={updateData} />;
+      return <StickerWidget data={widget.data ?? {}} onData={updateData} />;
     case "personalize":
       return <PersonalizeWidget />;
     default:

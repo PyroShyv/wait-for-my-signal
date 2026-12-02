@@ -348,7 +348,7 @@ export function CustomizationProvider({ children }: { children: ReactNode }) {
             primary_color: current.primary_color,
             secondary_color: current.secondary_color,
             font_family: current.font_family,
-            layout_config: current.layout_config as unknown as Json,
+            layout_config: current.layout_config as unknown as NonNullable<Json>,
           },
           { onConflict: "user_id" },
         );

@@ -15,6 +15,15 @@ import { Route as EsqueciRouteImport } from './routes/esqueci'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RedefinirRouteImport } from './routes/redefinir'
 import { Route as ProtectedIndexRouteImport } from './routes/_protected.index'
+import { Route as ProtectedConfiguracoesRouteImport } from './routes/_protected.configuracoes'
+import { Route as ProtectedDiarioRouteImport } from './routes/_protected.diario'
+import { Route as ProtectedFavoritosRouteImport } from './routes/_protected.favoritos'
+import { Route as ProtectedFotosRouteImport } from './routes/_protected.fotos'
+import { Route as ProtectedHabitosRouteImport } from './routes/_protected.habitos'
+import { Route as ProtectedMetasRouteImport } from './routes/_protected.metas'
+import { Route as ProtectedPersonalizarRouteImport } from './routes/_protected.personalizar'
+import { Route as ProtectedPlanosRouteImport } from './routes/_protected.planos'
+import { Route as ProtectedTarefasRouteImport } from './routes/_protected.tarefas'
 
 const ProtectedRoute = ProtectedRouteImport.update({
   id: '/_protected',
@@ -45,6 +54,51 @@ const ProtectedIndexRoute = ProtectedIndexRouteImport.update({
   path: '/',
   getParentRoute: () => ProtectedRoute,
 } as any)
+const ProtectedConfiguracoesRoute = ProtectedConfiguracoesRouteImport.update({
+  id: '/configuracoes',
+  path: '/configuracoes',
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedDiarioRoute = ProtectedDiarioRouteImport.update({
+  id: '/diario',
+  path: '/diario',
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedFavoritosRoute = ProtectedFavoritosRouteImport.update({
+  id: '/favoritos',
+  path: '/favoritos',
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedFotosRoute = ProtectedFotosRouteImport.update({
+  id: '/fotos',
+  path: '/fotos',
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedHabitosRoute = ProtectedHabitosRouteImport.update({
+  id: '/habitos',
+  path: '/habitos',
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedMetasRoute = ProtectedMetasRouteImport.update({
+  id: '/metas',
+  path: '/metas',
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedPersonalizarRoute = ProtectedPersonalizarRouteImport.update({
+  id: '/personalizar',
+  path: '/personalizar',
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedPlanosRoute = ProtectedPlanosRouteImport.update({
+  id: '/planos',
+  path: '/planos',
+  getParentRoute: () => ProtectedRoute,
+} as any)
+const ProtectedTarefasRoute = ProtectedTarefasRouteImport.update({
+  id: '/tarefas',
+  path: '/tarefas',
+  getParentRoute: () => ProtectedRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof ProtectedIndexRoute
@@ -52,12 +106,30 @@ export interface FileRoutesByFullPath {
   '/esqueci': typeof EsqueciRoute
   '/login': typeof LoginRoute
   '/redefinir': typeof RedefinirRoute
+  '/configuracoes': typeof ProtectedConfiguracoesRoute
+  '/diario': typeof ProtectedDiarioRoute
+  '/favoritos': typeof ProtectedFavoritosRoute
+  '/fotos': typeof ProtectedFotosRoute
+  '/habitos': typeof ProtectedHabitosRoute
+  '/metas': typeof ProtectedMetasRoute
+  '/personalizar': typeof ProtectedPersonalizarRoute
+  '/planos': typeof ProtectedPlanosRoute
+  '/tarefas': typeof ProtectedTarefasRoute
 }
 export interface FileRoutesByTo {
   '/cadastro': typeof CadastroRoute
   '/esqueci': typeof EsqueciRoute
   '/login': typeof LoginRoute
   '/redefinir': typeof RedefinirRoute
+  '/configuracoes': typeof ProtectedConfiguracoesRoute
+  '/diario': typeof ProtectedDiarioRoute
+  '/favoritos': typeof ProtectedFavoritosRoute
+  '/fotos': typeof ProtectedFotosRoute
+  '/habitos': typeof ProtectedHabitosRoute
+  '/metas': typeof ProtectedMetasRoute
+  '/personalizar': typeof ProtectedPersonalizarRoute
+  '/planos': typeof ProtectedPlanosRoute
+  '/tarefas': typeof ProtectedTarefasRoute
   '/': typeof ProtectedIndexRoute
 }
 export interface FileRoutesById {
@@ -67,13 +139,50 @@ export interface FileRoutesById {
   '/esqueci': typeof EsqueciRoute
   '/login': typeof LoginRoute
   '/redefinir': typeof RedefinirRoute
+  '/_protected/configuracoes': typeof ProtectedConfiguracoesRoute
+  '/_protected/diario': typeof ProtectedDiarioRoute
+  '/_protected/favoritos': typeof ProtectedFavoritosRoute
+  '/_protected/fotos': typeof ProtectedFotosRoute
+  '/_protected/habitos': typeof ProtectedHabitosRoute
+  '/_protected/metas': typeof ProtectedMetasRoute
+  '/_protected/personalizar': typeof ProtectedPersonalizarRoute
+  '/_protected/planos': typeof ProtectedPlanosRoute
+  '/_protected/tarefas': typeof ProtectedTarefasRoute
   '/_protected/': typeof ProtectedIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/cadastro' | '/esqueci' | '/login' | '/redefinir'
+  fullPaths:
+    | '/'
+    | '/cadastro'
+    | '/esqueci'
+    | '/login'
+    | '/redefinir'
+    | '/configuracoes'
+    | '/diario'
+    | '/favoritos'
+    | '/fotos'
+    | '/habitos'
+    | '/metas'
+    | '/personalizar'
+    | '/planos'
+    | '/tarefas'
   fileRoutesByTo: FileRoutesByTo
-  to: '/cadastro' | '/esqueci' | '/login' | '/redefinir' | '/'
+  to:
+    | '/cadastro'
+    | '/esqueci'
+    | '/login'
+    | '/redefinir'
+    | '/configuracoes'
+    | '/diario'
+    | '/favoritos'
+    | '/fotos'
+    | '/habitos'
+    | '/metas'
+    | '/personalizar'
+    | '/planos'
+    | '/tarefas'
+    | '/'
   id:
     | '__root__'
     | '/_protected'
@@ -81,6 +190,15 @@ export interface FileRouteTypes {
     | '/esqueci'
     | '/login'
     | '/redefinir'
+    | '/_protected/configuracoes'
+    | '/_protected/diario'
+    | '/_protected/favoritos'
+    | '/_protected/fotos'
+    | '/_protected/habitos'
+    | '/_protected/metas'
+    | '/_protected/personalizar'
+    | '/_protected/planos'
+    | '/_protected/tarefas'
     | '/_protected/'
   fileRoutesById: FileRoutesById
 }
@@ -136,14 +254,95 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProtectedIndexRouteImport
       parentRoute: typeof ProtectedRoute
     }
+    '/_protected/configuracoes': {
+      id: '/_protected/configuracoes'
+      path: '/configuracoes'
+      fullPath: '/configuracoes'
+      preLoaderRoute: typeof ProtectedConfiguracoesRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    '/_protected/diario': {
+      id: '/_protected/diario'
+      path: '/diario'
+      fullPath: '/diario'
+      preLoaderRoute: typeof ProtectedDiarioRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    '/_protected/favoritos': {
+      id: '/_protected/favoritos'
+      path: '/favoritos'
+      fullPath: '/favoritos'
+      preLoaderRoute: typeof ProtectedFavoritosRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    '/_protected/fotos': {
+      id: '/_protected/fotos'
+      path: '/fotos'
+      fullPath: '/fotos'
+      preLoaderRoute: typeof ProtectedFotosRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    '/_protected/habitos': {
+      id: '/_protected/habitos'
+      path: '/habitos'
+      fullPath: '/habitos'
+      preLoaderRoute: typeof ProtectedHabitosRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    '/_protected/metas': {
+      id: '/_protected/metas'
+      path: '/metas'
+      fullPath: '/metas'
+      preLoaderRoute: typeof ProtectedMetasRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    '/_protected/personalizar': {
+      id: '/_protected/personalizar'
+      path: '/personalizar'
+      fullPath: '/personalizar'
+      preLoaderRoute: typeof ProtectedPersonalizarRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    '/_protected/planos': {
+      id: '/_protected/planos'
+      path: '/planos'
+      fullPath: '/planos'
+      preLoaderRoute: typeof ProtectedPlanosRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
+    '/_protected/tarefas': {
+      id: '/_protected/tarefas'
+      path: '/tarefas'
+      fullPath: '/tarefas'
+      preLoaderRoute: typeof ProtectedTarefasRouteImport
+      parentRoute: typeof ProtectedRoute
+    }
   }
 }
 
 interface ProtectedRouteChildren {
+  ProtectedConfiguracoesRoute: typeof ProtectedConfiguracoesRoute
+  ProtectedDiarioRoute: typeof ProtectedDiarioRoute
+  ProtectedFavoritosRoute: typeof ProtectedFavoritosRoute
+  ProtectedFotosRoute: typeof ProtectedFotosRoute
+  ProtectedHabitosRoute: typeof ProtectedHabitosRoute
+  ProtectedMetasRoute: typeof ProtectedMetasRoute
+  ProtectedPersonalizarRoute: typeof ProtectedPersonalizarRoute
+  ProtectedPlanosRoute: typeof ProtectedPlanosRoute
+  ProtectedTarefasRoute: typeof ProtectedTarefasRoute
   ProtectedIndexRoute: typeof ProtectedIndexRoute
 }
 
 const ProtectedRouteChildren: ProtectedRouteChildren = {
+  ProtectedConfiguracoesRoute: ProtectedConfiguracoesRoute,
+  ProtectedDiarioRoute: ProtectedDiarioRoute,
+  ProtectedFavoritosRoute: ProtectedFavoritosRoute,
+  ProtectedFotosRoute: ProtectedFotosRoute,
+  ProtectedHabitosRoute: ProtectedHabitosRoute,
+  ProtectedMetasRoute: ProtectedMetasRoute,
+  ProtectedPersonalizarRoute: ProtectedPersonalizarRoute,
+  ProtectedPlanosRoute: ProtectedPlanosRoute,
+  ProtectedTarefasRoute: ProtectedTarefasRoute,
   ProtectedIndexRoute: ProtectedIndexRoute,
 }
 
