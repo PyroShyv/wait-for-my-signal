@@ -1,42 +1,22 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { Flame, ImagePlus, Music, Palette, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
-import {
-  useCustomization,
-  type WidgetItem,
-  type WidgetType,
-} from "@/context/CustomizationContext";
+import { useCustomization } from "@/context/CustomizationContext";
+import type { WidgetItem } from "@/lib/customization";
 import { useHabits, useTable } from "@/lib/data";
+import { toEmbedUrl } from "@/lib/links";
+import { PRIO_LABELS } from "@/lib/tasks";
 import { iso, today } from "@/lib/dates";
-import { SignedImg, uploadImage } from "@/lib/storage";
+import { uploadImage } from "@/lib/storage";
+import { SignedImg } from "@/components/SignedImg";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-
-export const PRIO_LABELS: Record<string, string> = {
-  alta: "Alta",
-  media: "Média",
-  baixa: "Baixa",
-};
-
-export const WIDGET_TYPES: Record<WidgetType, string> = {
-  weather: "Data e clima",
-  calendar: "Calendário",
-  tasks: "Minhas Tarefas",
-  goals: "Minhas Metas",
-  habits: "Hábitos",
-  memories: "Minhas Lembranças",
-  quote: "Frase favorita",
-  notes: "Anotações",
-  music: "Música / playlist",
-  sticker: "Figurinha",
-  personalize: "Personalização",
-};
 
 function WidgetHead({
   title,
@@ -90,7 +70,10 @@ function WeatherWidget({
     fetch(
       `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&timezone=auto`,
     )
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("weather request failed");
+        return r.json();
+      })
       .then((j: { current?: { temperature_2m: number; weather_code: number } }) => {
         if (alive && j.current) setWeather(j.current);
       })
@@ -158,7 +141,7 @@ function WeatherWidget({
 }
 
 function CalendarWidget() {
-  const { rows } = useTable("tasks", { order: "due_date", asc: true });
+  const { rows } = useTable("tasks");
   const now = new Date();
   const first = new Date(now.getFullYear(), now.getMonth(), 1);
   const totalDays = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
@@ -174,7 +157,9 @@ function CalendarWidget() {
   return (
     <div>
       <WidgetHead
-        title={now.toLocaleDateString("pt-BR", { month: "long" }).replace(/^./, (c) => c.toUpperCase())}
+        title={now
+          .toLocaleDateString("pt-BR", { month: "long" })
+          .replace(/^./, (c) => c.toUpperCase())}
       />
       <div className="grid grid-cols-7 gap-1 text-center text-xs">
         {["D", "S", "T", "Q", "Q", "S", "S"].map((d, i) => (
@@ -232,10 +217,17 @@ function TasksWidget() {
                 onCheckedChange={() => void update(t.id, { completed: !t.completed })}
                 aria-label={`Concluir ${t.title}`}
               />
-              <span className={cn("min-w-0 flex-1 truncate", t.completed && "line-through opacity-55")}>
+              <span
+                className={cn("min-w-0 flex-1 truncate", t.completed && "line-through opacity-55")}
+              >
                 {t.title}
               </span>
-              <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", `prio-${t.priority}`)}>
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                  `prio-${t.priority}`,
+                )}
+              >
                 {PRIO_LABELS[t.priority] ?? t.priority}
               </span>
             </div>
@@ -250,7 +242,13 @@ function TasksWidget() {
           placeholder="Nova tarefa rápida…"
           className="h-8 text-xs"
         />
-        <Button type="submit" size="icon" variant="secondary" className="size-8 shrink-0 rounded-full" aria-label="Adicionar tarefa">
+        <Button
+          type="submit"
+          size="icon"
+          variant="secondary"
+          className="size-8 shrink-0 rounded-full"
+          aria-label="Adicionar tarefa"
+        >
           <Plus className="size-4" />
         </Button>
       </form>
@@ -272,7 +270,11 @@ function GoalsWidget() {
           {list.map((g) => (
             <div key={g.id} className="flex items-center gap-2.5">
               {g.image_url && (
-                <SignedImg path={g.image_url} alt={g.title} className="size-12 shrink-0 rounded-lg object-cover" />
+                <SignedImg
+                  path={g.image_url}
+                  alt={g.title}
+                  className="size-12 shrink-0 rounded-lg object-cover"
+                />
               )}
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium text-foreground">{g.title}</div>
@@ -375,11 +377,22 @@ function NotesWidget({
   const initial = typeof data?.["text"] === "string" ? data["text"] : "";
   const [text, setText] = useState(initial);
 
+  // Always call the latest saver: the parent hands a new one on every render.
+  const latest = useRef({ text, initial, onData });
+  latest.current = { text, initial, onData };
+  const flush = useCallback(() => {
+    const now = latest.current;
+    if (now.text !== now.initial) now.onData({ text: now.text });
+  }, []);
+
   useEffect(() => {
     if (text === initial) return;
-    const id = setTimeout(() => onData({ text }), 800);
+    const id = setTimeout(flush, 800);
     return () => clearTimeout(id);
-  }, [text, initial, onData]);
+  }, [text, initial, flush]);
+
+  // Leaving the page before the pause ends must not lose what was typed.
+  useEffect(() => flush, [flush]);
 
   return (
     <div>
@@ -389,32 +402,12 @@ function NotesWidget({
         maxLength={2000}
         value={text}
         onChange={(e) => setText(e.target.value)}
+        onBlur={flush}
         placeholder="Escreva aqui… (salva sozinho)"
         className="font-display resize-none text-sm"
       />
     </div>
   );
-}
-
-function toEmbedUrl(rawUrl: string): string | null {
-  try {
-    const u = new URL(rawUrl.trim());
-    if (u.hostname.endsWith("spotify.com")) {
-      return `https://open.spotify.com/embed${u.pathname.replace(/^\/intl-[a-z-]+/i, "")}`;
-    }
-    if (u.hostname.includes("youtube.com") && u.searchParams.get("list")) {
-      return `https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(u.searchParams.get("list") ?? "")}`;
-    }
-    if (u.hostname.includes("youtube.com") && u.searchParams.get("v")) {
-      return `https://www.youtube.com/embed/${encodeURIComponent(u.searchParams.get("v") ?? "")}`;
-    }
-    if (u.hostname === "youtu.be") {
-      return `https://www.youtube.com/embed${u.pathname}`;
-    }
-  } catch {
-    return null;
-  }
-  return null;
 }
 
 function MusicWidget({
@@ -450,7 +443,12 @@ function MusicWidget({
             allow="encrypted-media; autoplay"
             loading="lazy"
           />
-          <Button variant="outline" size="sm" className="rounded-full" onClick={() => onData({ url: "" })}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-full"
+            onClick={() => onData({ url: "" })}
+          >
             Trocar playlist
           </Button>
         </>
@@ -534,7 +532,6 @@ function StickerWidget({
 }
 
 function PersonalizeWidget() {
-  const navigate = useNavigate();
   return (
     <div className="flex flex-col items-start gap-2">
       <span className="font-display text-base font-semibold text-foreground">
@@ -543,13 +540,11 @@ function PersonalizeWidget() {
       <p className="text-xs text-muted-foreground">
         Troque cores, fontes, temas e figurinhas e deixe seu cantinho com a sua cara.
       </p>
-      <Button
-        size="sm"
-        className="mt-1 rounded-full"
-        onClick={() => void navigate({ to: "/personalizar" })}
-      >
-        <Palette className="mr-1.5 size-3.5" />
-        Explorar opções
+      <Button asChild size="sm" className="mt-1 rounded-full">
+        <Link to="/personalizar">
+          <Palette className="mr-1.5 size-3.5" />
+          Explorar opções
+        </Link>
       </Button>
     </div>
   );

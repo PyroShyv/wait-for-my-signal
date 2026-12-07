@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { CheckCircle2, Pencil, Plus, Target, Trash2 } from "lucide-react";
@@ -7,7 +7,8 @@ import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/context/AuthContext";
 import { useTable } from "@/lib/data";
 import { fmtDate } from "@/lib/dates";
-import { removeFiles, SignedImg, uploadImage } from "@/lib/storage";
+import { removeFiles, uploadImage } from "@/lib/storage";
+import { SignedImg } from "@/components/SignedImg";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState, PageHeader, PageLoading } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -64,7 +65,6 @@ function GoalForm({
       let imageUrl = initial.image_url ?? null;
       if (file && user) {
         imageUrl = await uploadImage(user.id, file, "metas");
-        if (initial.image_url) void removeFiles(initial.image_url);
       }
       const clamped = Math.min(100, Math.max(0, Math.round(progress)));
       const ok = await onSave({
@@ -75,7 +75,14 @@ function GoalForm({
         image_url: imageUrl,
         completed: clamped === 100,
       });
-      if (ok) onClose();
+      if (ok) {
+        // Only now is the old image safe to throw away.
+        if (initial.image_url && initial.image_url !== imageUrl)
+          void removeFiles(initial.image_url);
+        onClose();
+      } else if (imageUrl !== (initial.image_url ?? null)) {
+        void removeFiles(imageUrl);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao salvar meta.");
     }
@@ -146,6 +153,33 @@ function GoalForm({
   );
 }
 
+/** Slider that follows the finger at once and saves only when it is released. */
+function GoalProgress({ goal, onCommit }: { goal: Goal; onCommit: (value: number) => void }) {
+  const [value, setValue] = useState(goal.progress);
+
+  useEffect(() => {
+    setValue(goal.progress);
+  }, [goal.progress]);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <Progress value={value} className="h-2 flex-1" />
+        <span className="text-xs font-semibold">{value}%</span>
+      </div>
+      <Slider
+        min={0}
+        max={100}
+        step={1}
+        value={[value]}
+        aria-label={`Progresso de ${goal.title}`}
+        onValueChange={(vals) => setValue(vals[0] ?? 0)}
+        onValueCommit={(vals) => onCommit(vals[0] ?? 0)}
+      />
+    </div>
+  );
+}
+
 function GoalsPage() {
   const { novo } = Route.useSearch();
   const navigate = useNavigate();
@@ -163,8 +197,10 @@ function GoalsPage() {
 
   const handleDelete = async (goal: Goal) => {
     if (await confirm(`Excluir a meta “${goal.title}”?`)) {
-      await removeFiles(goal.image_url);
-      if (await remove(goal.id)) toast.success("Meta excluída.");
+      if (await remove(goal.id)) {
+        await removeFiles(goal.image_url);
+        toast.success("Meta excluída.");
+      }
     }
   };
 
@@ -229,23 +265,10 @@ function GoalsPage() {
                     </p>
                   )}
                 </div>
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Progress value={g.progress} className="h-2 flex-1" />
-                    <span className="text-xs font-semibold">{g.progress}%</span>
-                  </div>
-                  <Slider
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={[g.progress]}
-                    aria-label={`Progresso de ${g.title}`}
-                    onValueChange={(vals) => {
-                      const val = vals[0] ?? 0;
-                      void update(g.id, { progress: val, completed: val === 100 });
-                    }}
-                  />
-                </div>
+                <GoalProgress
+                  goal={g}
+                  onCommit={(val) => void update(g.id, { progress: val, completed: val === 100 })}
+                />
                 <div className="flex items-center justify-between pt-1">
                   <span className="text-xs text-muted-foreground">
                     {g.deadline ? `Prazo: ${fmtDate(g.deadline)}` : "Sem prazo"}

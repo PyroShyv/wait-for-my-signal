@@ -5,7 +5,9 @@ import { toast } from "sonner";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/context/AuthContext";
 import { useTable } from "@/lib/data";
-import { removeFiles, SignedImg, uploadImage } from "@/lib/storage";
+import { safeUrl } from "@/lib/links";
+import { removeFiles, uploadImage } from "@/lib/storage";
+import { SignedImg } from "@/components/SignedImg";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState, PageHeader, PageLoading } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -33,15 +35,6 @@ const FAV_TYPES: Record<string, string> = {
   ideia: "Ideia",
   referencia: "Referência visual",
 };
-
-function safeUrl(raw: string): string | null {
-  try {
-    const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
-    return u.protocol === "http:" || u.protocol === "https:" ? u.href : null;
-  } catch {
-    return null;
-  }
-}
 
 export const Route = createFileRoute("/_protected/favoritos")({
   head: () => ({
@@ -86,7 +79,6 @@ function FavForm({
       let imageUrl = initial.image_url ?? null;
       if (file && user) {
         imageUrl = await uploadImage(user.id, file, "favoritos");
-        if (initial.image_url) void removeFiles(initial.image_url);
       }
       const ok = await onSave({
         type,
@@ -94,7 +86,14 @@ function FavForm({
         content: content.trim() || null,
         image_url: imageUrl,
       });
-      if (ok) onClose();
+      if (ok) {
+        // Only now is the old image safe to throw away.
+        if (initial.image_url && initial.image_url !== imageUrl)
+          void removeFiles(initial.image_url);
+        onClose();
+      } else if (imageUrl !== (initial.image_url ?? null)) {
+        void removeFiles(imageUrl);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao salvar favorito.");
     }
@@ -168,8 +167,10 @@ function FavoritesPage() {
 
   const handleDelete = async (f: Favorite) => {
     if (await confirm(`Excluir “${f.title}” dos favoritos?`)) {
-      await removeFiles(f.image_url);
-      if (await remove(f.id)) toast.success("Favorito excluído.");
+      if (await remove(f.id)) {
+        await removeFiles(f.image_url);
+        toast.success("Favorito excluído.");
+      }
     }
   };
 

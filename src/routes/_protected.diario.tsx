@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { BookOpen, ImagePlus, Plus, Search, Star, Trash2, X } from "lucide-react";
@@ -6,9 +6,10 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/context/AuthContext";
-import { useTable } from "@/lib/data";
+import { friendlyError, useTable } from "@/lib/data";
 import { fmtDate, today } from "@/lib/dates";
-import { removeFiles, SignedImg, uploadImage } from "@/lib/storage";
+import { removeFiles, uploadImage } from "@/lib/storage";
+import { SignedImg } from "@/components/SignedImg";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState, PageHeader, PageLoading } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,15 @@ import { cn } from "@/lib/utils";
 
 type DiaryEntry = Database["public"]["Tables"]["diary_entries"]["Row"];
 const DRAFT_KEY = "meu-cantinho:diary-new-draft";
+
+function readDraft(key: string): Partial<EditorState> | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as Partial<EditorState>) : null;
+  } catch {
+    return null;
+  }
+}
 
 const searchSchema = z.object({ novo: z.string().optional() });
 
@@ -57,6 +67,8 @@ function DiaryEditorDialog({
   onSaved: () => void;
 }) {
   const { user } = useAuth();
+  // Each account keeps its own unfinished entry on a shared device.
+  const draftKey = `${DRAFT_KEY}:${user?.id ?? "anon"}`;
   const [id, setId] = useState<string | null>(entry.id ?? null);
   const [v, setV] = useState<EditorState>(() => {
     if (entry.id) {
@@ -68,70 +80,76 @@ function DiaryEditorDialog({
         entry_date: entry.entry_date ?? today(),
       };
     }
-    if (typeof window !== "undefined") {
-      try {
-        const raw = localStorage.getItem(DRAFT_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw) as Partial<EditorState>;
-          return {
-            title: parsed.title ?? "",
-            content: parsed.content ?? "",
-            image_urls: Array.isArray(parsed.image_urls) ? parsed.image_urls : [],
-            is_favorite: Boolean(parsed.is_favorite),
-            entry_date: parsed.entry_date ?? today(),
-          };
-        }
-      } catch {
-        // ignore corrupt draft
-      }
+    // Drafts from before each account had its own were shared by everyone on the device.
+    localStorage.removeItem(DRAFT_KEY);
+    const draft = readDraft(draftKey);
+    if (draft) {
+      return {
+        title: draft.title ?? "",
+        content: draft.content ?? "",
+        image_urls: Array.isArray(draft.image_urls) ? draft.image_urls : [],
+        is_favorite: Boolean(draft.is_favorite),
+        entry_date: draft.entry_date ?? today(),
+      };
     }
     return { title: "", content: "", image_urls: [], is_favorite: false, entry_date: today() };
   });
   const [saveState, setSaveState] = useState<"" | "rascunho" | "salvando" | "salvo">("");
   const [busy, setBusy] = useState(false);
   const firstRun = useRef(true);
+  // What the saved entry looks like, so an unchanged entry is never sent again.
+  const savedSnapshot = useRef(entry.id ? JSON.stringify(v) : "");
   const creatingRef = useRef(false);
+  // The page hands new callbacks on every render; reading them through a ref keeps
+  // the autosave from starting over each time the list refreshes.
+  const callbacks = useRef({ onCreate, onSaved });
+  callbacks.current = { onCreate, onSaved };
+  // The save still waiting for the typing pause, so closing can send it right away.
+  const pendingSave = useRef<(() => Promise<void>) | null>(null);
+
+  const create = useCallback(
+    async (values: EditorState): Promise<boolean> => {
+      if (creatingRef.current) return false;
+      creatingRef.current = true;
+      const row = await callbacks.current.onCreate({ ...values, title: values.title.trim() });
+      creatingRef.current = false;
+      if (!row) return false;
+      savedSnapshot.current = JSON.stringify(values);
+      setId(row.id);
+      setSaveState("salvo");
+      localStorage.removeItem(draftKey);
+      callbacks.current.onSaved();
+      return true;
+    },
+    [draftKey],
+  );
 
   useEffect(() => {
     if (firstRun.current) {
       firstRun.current = false;
       return;
     }
+    const hasTitle = Boolean(v.title.trim());
+    pendingSave.current = null;
+
     if (!id) {
-      if (typeof window !== "undefined") {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(v));
-      }
-      if (!v.title.trim()) {
+      localStorage.setItem(draftKey, JSON.stringify(v));
+      if (!hasTitle) {
         setSaveState(v.content.trim() || v.image_urls.length > 0 ? "rascunho" : "");
         return;
       }
       setSaveState("salvando");
       const timer = setTimeout(async () => {
-        if (creatingRef.current) return;
-        creatingRef.current = true;
-        const row = await onCreate({
-          title: v.title.trim(),
-          content: v.content,
-          image_urls: v.image_urls,
-          is_favorite: v.is_favorite,
-          entry_date: v.entry_date,
-        });
-        creatingRef.current = false;
-        if (row) {
-          setId(row.id);
-          setSaveState("salvo");
-          if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
-          onSaved();
-        } else {
-          setSaveState("rascunho");
-        }
+        if (!(await create(v))) setSaveState("rascunho");
       }, 1100);
       return () => clearTimeout(timer);
     }
 
-    if (!v.title.trim()) return;
+    const snapshot = JSON.stringify(v);
+    if (!hasTitle || snapshot === savedSnapshot.current) return;
     setSaveState("salvando");
-    const timer = setTimeout(async () => {
+    const run = async () => {
+      pendingSave.current = null;
       const { error } = await supabase
         .from("diary_entries")
         .update({
@@ -142,44 +160,33 @@ function DiaryEditorDialog({
         })
         .eq("id", id);
       if (error) {
-        toast.error(error.message);
+        toast.error(`Não foi possível salvar: ${friendlyError(error.message)}`);
         setSaveState("");
       } else {
+        savedSnapshot.current = snapshot;
         setSaveState("salvo");
-        onSaved();
+        callbacks.current.onSaved();
       }
-    }, 850);
+    };
+    pendingSave.current = run;
+    const timer = setTimeout(() => void run(), 850);
     return () => clearTimeout(timer);
-  }, [v, id, onCreate, onSaved]);
+  }, [v, id, draftKey, create]);
+
+  const handleClose = async () => {
+    await pendingSave.current?.();
+    onClose();
+  };
 
   const manualSave = async () => {
     if (!v.title.trim()) {
       toast.error("Dê um título para a entrada.");
       return;
     }
-    if (id) {
-      onClose();
-      return;
-    }
-    if (creatingRef.current) return;
-    creatingRef.current = true;
     setBusy(true);
-    const row = await onCreate({
-      title: v.title.trim(),
-      content: v.content,
-      image_urls: v.image_urls,
-      is_favorite: v.is_favorite,
-      entry_date: v.entry_date,
-    });
+    const created = await create(v);
     setBusy(false);
-    creatingRef.current = false;
-    if (row) {
-      setId(row.id);
-      setSaveState("salvo");
-      if (typeof window !== "undefined") localStorage.removeItem(DRAFT_KEY);
-      toast.success("Entrada salva! Daqui em diante salvamos automaticamente.");
-      onSaved();
-    }
+    if (created) toast.success("Entrada salva! Daqui em diante salvamos automaticamente.");
   };
 
   const addPhotos = async (files: FileList | null) => {
@@ -201,7 +208,7 @@ function DiaryEditorDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && void handleClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="font-display">
@@ -288,15 +295,11 @@ function DiaryEditorDialog({
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" className="rounded-full" onClick={onClose}>
+            <Button variant="outline" className="rounded-full" onClick={() => void handleClose()}>
               {id ? "Fechar" : "Cancelar"}
             </Button>
             {!id && (
-              <Button
-                className="rounded-full"
-                disabled={busy}
-                onClick={() => void manualSave()}
-              >
+              <Button className="rounded-full" disabled={busy} onClick={() => void manualSave()}>
                 {busy ? "Salvando…" : "Salvar entrada"}
               </Button>
             )}
@@ -322,7 +325,6 @@ function DiaryPage() {
 
   const closeEditor = () => {
     setEditing(null);
-    void reload();
     if (novo) void navigate({ to: "/diario", search: {}, replace: true });
   };
 
@@ -331,9 +333,7 @@ function DiaryPage() {
     const filtered = rows.filter(
       (e) =>
         (!onlyFav || e.is_favorite) &&
-        (!term ||
-          e.title.toLowerCase().includes(term) ||
-          e.content.toLowerCase().includes(term)),
+        (!term || e.title.toLowerCase().includes(term) || e.content.toLowerCase().includes(term)),
     );
     return oldestFirst ? [...filtered].reverse() : filtered;
   }, [rows, query, oldestFirst, onlyFav]);
@@ -341,8 +341,10 @@ function DiaryPage() {
   const handleDelete = async (entry: DiaryEntry) => {
     const ok = await confirm(`Excluir a entrada “${entry.title}”? Isso não pode ser desfeito.`);
     if (!ok) return;
-    await removeFiles(entry.image_urls ?? []);
-    if (await remove(entry.id)) toast.success("Entrada excluída.");
+    if (await remove(entry.id)) {
+      await removeFiles(entry.image_urls ?? []);
+      toast.success("Entrada excluída.");
+    }
   };
 
   return (

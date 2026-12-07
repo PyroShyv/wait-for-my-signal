@@ -1,8 +1,7 @@
-import { useEffect, useState, type ImgHTMLAttributes } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { cn } from "@/lib/utils";
 
-export const BUCKET = "cantinho";
+const BUCKET = "cantinho";
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 const EXT: Record<string, string> = {
@@ -42,7 +41,9 @@ export async function uploadImage(userId: string, file: File, folder = "geral"):
   return path;
 }
 
-export async function removeFiles(paths: string | (string | null | undefined)[] | null | undefined) {
+export async function removeFiles(
+  paths: string | (string | null | undefined)[] | null | undefined,
+) {
   const raw = Array.isArray(paths) ? paths : [paths];
   const list = raw.filter((p): p is string => Boolean(p && !p.startsWith("http")));
   if (list.length > 0) {
@@ -92,22 +93,4 @@ export function useSignedUrl(path?: string | null): string | null {
     };
   }, [path]);
   return url;
-}
-
-type SignedImgProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> & {
-  path?: string | null;
-};
-
-export function SignedImg({ path, alt = "", className, ...rest }: SignedImgProps) {
-  const url = useSignedUrl(path);
-  if (!path) return null;
-  if (!url) {
-    return (
-      <div
-        aria-hidden="true"
-        className={cn("animate-pulse bg-secondary/70 min-h-16 w-full", className)}
-      />
-    );
-  }
-  return <img src={url} alt={alt} loading="lazy" className={className} {...rest} />;
 }

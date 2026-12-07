@@ -2,16 +2,17 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ImagePlus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
+import { useCustomization } from "@/context/CustomizationContext";
 import {
   BODY_FONTS,
   DEFAULT_LAYOUT,
   HEAD_FONTS,
   PRESET_BRAND_ICONS,
   THEMES,
-  useCustomization,
   type ThemeKey,
-} from "@/context/CustomizationContext";
-import { removeFiles, SignedImg, uploadImage } from "@/lib/storage";
+} from "@/lib/customization";
+import { removeFiles, uploadImage } from "@/lib/storage";
+import { SignedImg } from "@/components/SignedImg";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -32,7 +33,10 @@ export const Route = createFileRoute("/_protected/personalizar")({
       { title: "Personalização — Meu Cantinho" },
       { name: "description", content: "Personalize temas, cores, fontes e papel de parede." },
       { property: "og:title", content: "Personalização — Meu Cantinho" },
-      { property: "og:description", content: "Personalize temas, cores, fontes e papel de parede." },
+      {
+        property: "og:description",
+        content: "Personalize temas, cores, fontes e papel de parede.",
+      },
     ],
   }),
   component: CustomizePage,
@@ -291,7 +295,9 @@ function CustomizePage() {
                   aria-label={`Escolher ícone ${icon}`}
                   className={cn(
                     "flex size-10 items-center justify-center rounded-xl border text-xl transition-transform hover:scale-105",
-                    lc.brandIcon === icon ? "border-primary bg-secondary ring-2 ring-primary/30" : "bg-card",
+                    lc.brandIcon === icon
+                      ? "border-primary bg-secondary ring-2 ring-primary/30"
+                      : "bg-card",
                   )}
                 >
                   {icon}

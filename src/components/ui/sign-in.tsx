@@ -144,11 +144,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
                 </GlassInputWrapper>
               </div>
 
-              <div className="animate-element animate-delay-500 flex items-center justify-between gap-2 text-sm">
-                <label className="flex cursor-pointer items-center gap-2.5">
-                  <input type="checkbox" name="rememberMe" defaultChecked className="custom-checkbox" />
-                  <span className="text-foreground/90">Manter sessão ativa</span>
-                </label>
+              <div className="animate-element animate-delay-500 flex justify-end text-sm">
                 <button
                   type="button"
                   onClick={onResetPassword}
@@ -214,7 +210,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({
             style={{ backgroundImage: `url(${heroImageSrc})` }}
             aria-hidden="true"
           >
-            <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-black/10 to-transparent" />
+            <div className="absolute inset-0 bg-linear-to-t from-black/45 via-black/10 to-transparent" />
           </div>
           {first && (
             <div className="absolute bottom-8 left-1/2 flex w-full -translate-x-1/2 justify-center gap-4 px-8">

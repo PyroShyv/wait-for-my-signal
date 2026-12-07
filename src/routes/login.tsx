@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/context/AuthContext";
-import { isValidEmail, translateAuthError } from "@/components/AuthShell";
+import { isValidEmail, translateAuthError } from "@/lib/auth-errors";
 import { SignInPage, type Testimonial } from "@/components/ui/sign-in";
 import { lovable } from "@/integrations/lovable/index";
 import loginHero from "@/assets/login-hero.jpg";

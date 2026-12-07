@@ -28,3 +28,12 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Data reads and writes for the user's tables go through the hooks in `src/lib/data.ts` (React Query). Why: every screen and widget shares one cache, so a change in one place shows in all the others. Query keys start with the table name; invalidate by that prefix.
+- Pure logic (dates, streaks, task order, links, theme values, upload rules, auth messages) lives in plain `src/lib/*.ts` files with a test in `src/test/`. Why: components stay thin and the rules are checked without a browser.
+- Component files export only components; shared constants, types and helpers go in `src/lib/`. Why: keeps fast refresh working and avoids import cycles.
+- Depend on `user.id`, never on the `user` or `session` object, in effects and query keys. Why: the session object is replaced on every token refresh and would reload everything.
+- Replace or delete a stored file only after the row that points to it was saved or removed. Why: a failed save must not leave a row pointing at a deleted image.
+- Keep only the `src/components/ui` components that are imported; add one (and its package) when first needed. Why: unused template components and packages were removed on purpose.

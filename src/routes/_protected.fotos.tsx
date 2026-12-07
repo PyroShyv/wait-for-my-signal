@@ -7,7 +7,8 @@ import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/context/AuthContext";
 import { useTable } from "@/lib/data";
 import { fmtDate, today } from "@/lib/dates";
-import { removeFiles, SignedImg, uploadImage } from "@/lib/storage";
+import { removeFiles, uploadImage } from "@/lib/storage";
+import { SignedImg } from "@/components/SignedImg";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState, PageHeader, PageLoading } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -78,7 +79,6 @@ function MemoryForm({
       let imageUrl = initial.image_url ?? "";
       if (file && user) {
         imageUrl = await uploadImage(user.id, file, "lembrancas");
-        if (initial.image_url) void removeFiles(initial.image_url);
       }
       const ok = await onSave({
         title: title.trim(),
@@ -87,7 +87,14 @@ function MemoryForm({
         album_id: albumId === NO_ALBUM ? null : albumId,
         image_url: imageUrl,
       });
-      if (ok) onClose();
+      if (ok) {
+        // Only now is the old photo safe to throw away.
+        if (initial.image_url && initial.image_url !== imageUrl)
+          void removeFiles(initial.image_url);
+        onClose();
+      } else if (imageUrl !== (initial.image_url ?? "")) {
+        void removeFiles(imageUrl);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao enviar foto.");
     }
@@ -242,8 +249,12 @@ function PhotosPage() {
 
   const deleteMemory = async (m: Memory) => {
     if (await confirm(`Excluir a lembrança “${m.title}”?`)) {
-      await removeFiles(m.image_url);
       if (await mem.remove(m.id)) {
+        await removeFiles(m.image_url);
+        // An album that used this photo as its cover goes back to having none.
+        for (const a of alb.rows.filter((x) => x.cover_url === m.image_url)) {
+          void alb.update(a.id, { cover_url: null });
+        }
         toast.success("Lembrança excluída.");
         setViewing(null);
       }
@@ -251,11 +262,7 @@ function PhotosPage() {
   };
 
   const deleteAlbum = async (a: Album) => {
-    if (
-      await confirm(
-        `Excluir o álbum “${a.title}”? As fotos continuam salvas em “Todas”.`,
-      )
-    ) {
+    if (await confirm(`Excluir o álbum “${a.title}”? As fotos continuam salvas em “Todas”.`)) {
       if (await alb.remove(a.id)) {
         setAlbum("");
         void mem.reload();
@@ -299,9 +306,18 @@ function PhotosPage() {
 
       {currentAlbum && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card/70 px-4 py-2.5">
-          <span className="text-sm text-muted-foreground">
-            {currentAlbum.description || "Álbum sem descrição"}
-          </span>
+          <div className="flex min-w-0 items-center gap-3">
+            {currentAlbum.cover_url && (
+              <SignedImg
+                path={currentAlbum.cover_url}
+                alt={`Capa do álbum ${currentAlbum.title}`}
+                className="size-10 min-h-0 shrink-0 rounded-lg object-cover"
+              />
+            )}
+            <span className="min-w-0 text-sm text-muted-foreground">
+              {currentAlbum.description || "Álbum sem descrição"}
+            </span>
+          </div>
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
@@ -340,7 +356,11 @@ function PhotosPage() {
               onClick={() => setViewing(m)}
               className="cantinho-card polaroid-card cursor-pointer border bg-card p-2.5"
             >
-              <SignedImg path={m.image_url} alt={m.title} className="w-full rounded-lg object-cover" />
+              <SignedImg
+                path={m.image_url}
+                alt={m.title}
+                className="w-full rounded-lg object-cover"
+              />
               <figcaption className="mt-2 px-1">
                 <div className="font-medium text-foreground">{m.title}</div>
                 <div className="text-xs text-muted-foreground">{fmtDate(m.memory_date)}</div>
@@ -367,7 +387,9 @@ function PhotosPage() {
                 {viewing.album_id &&
                   ` · ${alb.rows.find((a) => a.id === viewing.album_id)?.title ?? ""}`}
               </p>
-              {viewing.description && <p className="text-sm text-foreground">{viewing.description}</p>}
+              {viewing.description && (
+                <p className="text-sm text-foreground">{viewing.description}</p>
+              )}
               <div className="flex flex-wrap justify-end gap-2 pt-2">
                 {viewing.album_id && (
                   <Button
@@ -376,8 +398,10 @@ function PhotosPage() {
                     className="rounded-full"
                     onClick={async () => {
                       if (viewing.album_id) {
-                        await alb.update(viewing.album_id, { cover_url: viewing.image_url });
-                        toast.success("Capa do álbum atualizada.");
+                        const saved = await alb.update(viewing.album_id, {
+                          cover_url: viewing.image_url,
+                        });
+                        if (saved) toast.success("Capa do álbum atualizada.");
                       }
                     }}
                   >

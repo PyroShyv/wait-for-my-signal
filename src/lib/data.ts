@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/context/AuthContext";
 import { addDays, iso, today } from "@/lib/dates";
-
-export { iso, addDays, today };
+import { computeStreak, groupDatesByHabit } from "@/lib/habits";
 
 type PublicTables = Database["public"]["Tables"];
 type TableName = keyof PublicTables;
 type RowOf<T extends TableName> = PublicTables[T]["Row"];
+type HabitLog = RowOf<"habit_logs">;
+
+const STALE_MS = 30_000;
+const EMPTY: never[] = [];
+const NO_DATES: ReadonlySet<string> = new Set<string>();
 
 export function friendlyError(msg?: string): string {
   if (!msg) return "Algo deu errado. Tente novamente.";
@@ -19,53 +24,67 @@ export function friendlyError(msg?: string): string {
   return msg;
 }
 
+/** Shows a loading failure once, however many parts of the screen read the same data. */
+function useLoadErrorToast(scope: string, error: Error | null) {
+  useEffect(() => {
+    if (error) toast.error(`Erro ao carregar: ${error.message}`, { id: `load-${scope}` });
+  }, [scope, error]);
+}
+
+/**
+ * The signed-in user's rows of one table, shared by every screen and widget that
+ * reads it: a change made in one place shows up in all the others.
+ */
 export function useTable<T extends TableName>(
   table: T,
   { order = "created_at", asc = false }: { order?: string; asc?: boolean } = {},
 ) {
   const { user } = useAuth();
-  const [rows, setRows] = useState<RowOf<T>[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const userId = user?.id ?? null;
+  const queryClient = useQueryClient();
 
-  const load = useCallback(async () => {
-    if (!user) {
-      setRows([]);
-      setLoading(false);
-      return;
-    }
-    setErrorMsg(null);
-    const { data, error } = await supabase
-      .from(table)
-      .select("*")
-      .order(order, { ascending: asc });
-    if (error) {
-      const msg = friendlyError(error.message);
-      setErrorMsg(msg);
-      toast.error(`Erro ao carregar: ${msg}`);
-    } else {
-      setRows((data ?? []) as unknown as RowOf<T>[]);
-    }
-    setLoading(false);
-  }, [table, order, asc, user]);
+  const query = useQuery({
+    queryKey: [table, "rows", userId, order, asc],
+    enabled: Boolean(userId),
+    staleTime: STALE_MS,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from(table)
+        .select("*")
+        .order(order, { ascending: asc });
+      if (error) throw new Error(friendlyError(error.message));
+      return (data ?? []) as unknown as RowOf<T>[];
+    },
+  });
+  useLoadErrorToast(table, query.error);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const reload = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: [table] }),
+    [queryClient, table],
+  );
+
+  const patchRows = useCallback(
+    (fn: (rows: RowOf<T>[]) => RowOf<T>[]) => {
+      queryClient.setQueriesData<RowOf<T>[]>({ queryKey: [table, "rows"] }, (rows) =>
+        rows ? fn(rows) : rows,
+      );
+    },
+    [queryClient, table],
+  );
 
   const add = useCallback(
     async (values: Record<string, unknown>): Promise<RowOf<T> | null> => {
-      if (!user) return null;
-      const payload = { ...values, user_id: user.id } as never;
+      if (!userId) return null;
+      const payload = { ...values, user_id: userId } as never;
       const { data, error } = await supabase.from(table).insert(payload).select().single();
       if (error) {
         toast.error(`Não foi possível salvar: ${friendlyError(error.message)}`);
         return null;
       }
-      await load();
+      await reload();
       return data as unknown as RowOf<T>;
     },
-    [table, user, load],
+    [table, userId, reload],
   );
 
   const update = useCallback(
@@ -81,10 +100,11 @@ export function useTable<T extends TableName>(
         return null;
       }
       const updated = data as unknown as RowOf<T>;
-      setRows((prev) => prev.map((x) => ((x as { id: string }).id === id ? updated : x)));
+      patchRows((rows) => rows.map((x) => ((x as { id: string }).id === id ? updated : x)));
+      void reload();
       return updated;
     },
-    [table],
+    [table, patchRows, reload],
   );
 
   const remove = useCallback(
@@ -97,117 +117,131 @@ export function useTable<T extends TableName>(
         toast.error(`Não foi possível excluir: ${friendlyError(error.message)}`);
         return false;
       }
-      setRows((prev) => prev.filter((x) => (x as { id: string }).id !== id));
+      patchRows((rows) => rows.filter((x) => (x as { id: string }).id !== id));
+      void reload();
       return true;
     },
-    [table],
+    [table, patchRows, reload],
   );
 
-  return { rows, loading, errorMsg, add, update, remove, reload: load };
+  return {
+    rows: query.data ?? (EMPTY as RowOf<T>[]),
+    loading: Boolean(userId) && query.isPending,
+    add,
+    update,
+    remove,
+    reload,
+  };
 }
 
-type HabitLog = RowOf<"habit_logs">;
+/** Open tasks due today or earlier, for the bell in the header. */
+export function useDueTasks() {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const day = today();
+  const query = useQuery({
+    queryKey: ["tasks", "due", userId, day],
+    enabled: Boolean(userId),
+    staleTime: STALE_MS,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("tasks")
+        .select("id,title,due_date")
+        .eq("completed", false)
+        .not("due_date", "is", null)
+        .lte("due_date", day)
+        .order("due_date")
+        .limit(8);
+      if (error) throw new Error(friendlyError(error.message));
+      return data ?? [];
+    },
+  });
+  return query.data ?? EMPTY;
+}
 
 export function useHabits() {
   const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const queryClient = useQueryClient();
   const habits = useTable("habits", { order: "created_at", asc: true });
-  const [logs, setLogs] = useState<HabitLog[]>([]);
-  const [loadingLogs, setLoadingLogs] = useState(true);
+  const since = iso(addDays(new Date(), -400));
+  const logsKey = useMemo(() => ["habit_logs", "rows", userId, since], [userId, since]);
+  const inFlight = useRef(new Set<string>());
 
-  const loadLogs = useCallback(async () => {
-    if (!user) {
-      setLogs([]);
-      setLoadingLogs(false);
-      return;
-    }
-    const since = iso(addDays(new Date(), -400));
-    const { data, error } = await supabase
-      .from("habit_logs")
-      .select("*")
-      .gte("completed_at", since);
-    if (error) {
-      toast.error(`Erro ao carregar registros: ${friendlyError(error.message)}`);
-    } else {
-      setLogs(data ?? []);
-    }
-    setLoadingLogs(false);
-  }, [user]);
-
-  useEffect(() => {
-    void loadLogs();
-  }, [loadLogs]);
-
-  const byHabit = useMemo(() => {
-    const map: Record<string, Set<string>> = {};
-    for (const l of logs) {
-      const bucket = map[l.habit_id] ?? new Set<string>();
-      bucket.add(l.completed_at);
-      map[l.habit_id] = bucket;
-    }
-    return map;
-  }, [logs]);
-
-  const streak = useCallback(
-    (habitId: string): number => {
-      const set = byHabit[habitId];
-      if (!set) return 0;
-      let d = new Date();
-      if (!set.has(iso(d))) d = addDays(d, -1);
-      let count = 0;
-      while (set.has(iso(d))) {
-        count++;
-        d = addDays(d, -1);
-      }
-      return count;
+  const logsQuery = useQuery({
+    queryKey: logsKey,
+    enabled: Boolean(userId),
+    staleTime: STALE_MS,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("habit_logs")
+        .select("*")
+        .gte("completed_at", since);
+      if (error) throw new Error(friendlyError(error.message));
+      return data ?? [];
     },
-    [byHabit],
-  );
+  });
+  useLoadErrorToast("habit_logs", logsQuery.error);
 
-  const done = useCallback(
-    (habitId: string, date: string): boolean => Boolean(byHabit[habitId]?.has(date)),
-    [byHabit],
-  );
+  const byHabit = useMemo(() => groupDatesByHabit(logsQuery.data ?? EMPTY), [logsQuery.data]);
 
   const datesFor = useCallback(
-    (habitId: string): Set<string> => byHabit[habitId] ?? new Set<string>(),
+    (habitId: string): ReadonlySet<string> => byHabit.get(habitId) ?? NO_DATES,
     [byHabit],
   );
+  const done = useCallback(
+    (habitId: string, date: string): boolean => datesFor(habitId).has(date),
+    [datesFor],
+  );
+  const streak = useCallback(
+    (habitId: string): number => computeStreak(byHabit.get(habitId)),
+    [byHabit],
+  );
+  const total = useCallback((habitId: string): number => datesFor(habitId).size, [datesFor]);
 
   const toggle = useCallback(
     async (habitId: string, date: string = today()) => {
-      if (!user) return;
-      if (done(habitId, date)) {
-        const { error } = await supabase
-          .from("habit_logs")
-          .delete()
-          .eq("habit_id", habitId)
-          .eq("completed_at", date);
-        if (error) {
-          toast.error(friendlyError(error.message));
-          return;
+      if (!userId) return;
+      // Ignore a second tap on the same day while the first is still being saved.
+      const slot = `${habitId}:${date}`;
+      if (inFlight.current.has(slot)) return;
+      inFlight.current.add(slot);
+      try {
+        if (done(habitId, date)) {
+          const { error } = await supabase
+            .from("habit_logs")
+            .delete()
+            .eq("habit_id", habitId)
+            .eq("completed_at", date);
+          if (error) {
+            toast.error(friendlyError(error.message));
+            return;
+          }
+          queryClient.setQueryData<HabitLog[]>(logsKey, (logs) =>
+            (logs ?? []).filter((x) => !(x.habit_id === habitId && x.completed_at === date)),
+          );
+        } else {
+          const { data, error } = await supabase
+            .from("habit_logs")
+            .insert({ user_id: userId, habit_id: habitId, completed_at: date })
+            .select()
+            .single();
+          if (error) {
+            toast.error(friendlyError(error.message));
+            return;
+          }
+          queryClient.setQueryData<HabitLog[]>(logsKey, (logs) => [...(logs ?? []), data]);
         }
-        setLogs((prev) => prev.filter((x) => !(x.habit_id === habitId && x.completed_at === date)));
-      } else {
-        const { data, error } = await supabase
-          .from("habit_logs")
-          .insert({ user_id: user.id, habit_id: habitId, completed_at: date })
-          .select()
-          .single();
-        if (error) {
-          toast.error(friendlyError(error.message));
-          return;
-        }
-        if (data) setLogs((prev) => [...prev, data]);
+      } finally {
+        inFlight.current.delete(slot);
       }
     },
-    [user, done],
+    [userId, done, queryClient, logsKey],
   );
-
-  const total = useCallback((habitId: string): number => byHabit[habitId]?.size ?? 0, [byHabit]);
 
   return {
     ...habits,
-    loading: habits.loading || loadingLogs,
+    loading: habits.loading || (Boolean(userId) && logsQuery.isPending),
     streak,
     done,
     datesFor,

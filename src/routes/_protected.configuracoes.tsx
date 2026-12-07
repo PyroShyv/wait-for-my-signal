@@ -4,7 +4,8 @@ import { Crown, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/context/AuthContext";
-import { listAllUserFiles, removeFiles, SignedImg, uploadImage } from "@/lib/storage";
+import { listAllUserFiles, removeFiles, uploadImage } from "@/lib/storage";
+import { SignedImg } from "@/components/SignedImg";
 import { PageHeader } from "@/components/PageHeader";
 import {
   AlertDialog,
@@ -71,12 +72,15 @@ function SettingsPage() {
     if (!file) return;
     try {
       const path = await uploadImage(user.id, file, "perfil");
-      if (profile?.avatar_url) void removeFiles(profile.avatar_url);
       const { error } = await supabase
         .from("profiles")
         .update({ avatar_url: path })
         .eq("user_id", user.id);
-      if (error) throw error;
+      if (error) {
+        void removeFiles(path);
+        throw new Error(error.message);
+      }
+      if (profile?.avatar_url) void removeFiles(profile.avatar_url);
       await refreshProfile();
       toast.success("Foto de perfil atualizada.");
     } catch (err) {
@@ -224,11 +228,7 @@ function SettingsPage() {
             <Button variant="outline" className="rounded-full" onClick={() => void handleSignOut()}>
               <LogOut className="mr-1.5 size-4" /> Sair
             </Button>
-            <Button
-              variant="destructive"
-              className="rounded-full"
-              onClick={() => setDelOpen(true)}
-            >
+            <Button variant="destructive" className="rounded-full" onClick={() => setDelOpen(true)}>
               Excluir minha conta e dados
             </Button>
           </div>

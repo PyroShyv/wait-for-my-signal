@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,13 +11,14 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useCustomization } from "@/context/CustomizationContext";
 import {
-  useCustomization,
+  WIDGET_TYPES,
   type WidgetItem,
   type WidgetSize,
   type WidgetType,
-} from "@/context/CustomizationContext";
-import { WIDGET_TYPES, WidgetRenderer } from "@/components/Widgets";
+} from "@/lib/customization";
+import { WidgetRenderer } from "@/components/Widgets";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -43,6 +44,13 @@ const QUOTES = [
   "Você está fazendo o seu melhor, e isso basta.",
 ];
 
+const QUICK_ACTIONS = [
+  { to: "/diario", label: "Nova Nota" },
+  { to: "/tarefas", label: "Nova Tarefa" },
+  { to: "/metas", label: "Nova Meta" },
+  { to: "/fotos", label: "Adicionar Foto" },
+] as const;
+
 const SIZES: WidgetSize[] = ["sm", "md", "lg"];
 const SIZE_LABEL: Record<WidgetSize, string> = { sm: "Pequeno", md: "Médio", lg: "Grande" };
 
@@ -55,7 +63,6 @@ const SIZE_CLASS: Record<WidgetSize, string> = {
 function HomePage() {
   const { profile } = useAuth();
   const { cfg, save, status } = useCustomization();
-  const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -63,6 +70,10 @@ function HomePage() {
   const touchDragRef = useRef<string | null>(null);
 
   const widgets = cfg.layout_config.widgets;
+  // Widgets save their own content a moment later (notes, weather location); they must
+  // then change the current list, not the one from when they started.
+  const widgetsRef = useRef(widgets);
+  widgetsRef.current = widgets;
   const setWidgets = (next: WidgetItem[]) => save({ layout_config: { widgets: next } });
 
   const hour = new Date().getHours();
@@ -104,7 +115,7 @@ function HomePage() {
   };
 
   const updateWidgetData = (id: string, data: Record<string, unknown>) => {
-    setWidgets(widgets.map((w) => (w.id === id ? { ...w, data } : w)));
+    setWidgets(widgetsRef.current.map((w) => (w.id === id ? { ...w, data } : w)));
   };
 
   const addWidget = (type: WidgetType) => {
@@ -150,38 +161,19 @@ function HomePage() {
           <p className="font-display mt-1 text-base italic text-muted-foreground">{quote}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-full bg-card/90 shadow-xs"
-            onClick={() => void navigate({ to: "/diario", search: { novo: "1" } })}
-          >
-            <Plus className="mr-1 size-4" /> Nova Nota
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-full bg-card/90 shadow-xs"
-            onClick={() => void navigate({ to: "/tarefas", search: { novo: "1" } })}
-          >
-            <Plus className="mr-1 size-4" /> Nova Tarefa
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-full bg-card/90 shadow-xs"
-            onClick={() => void navigate({ to: "/metas", search: { novo: "1" } })}
-          >
-            <Plus className="mr-1 size-4" /> Nova Meta
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-full bg-card/90 shadow-xs"
-            onClick={() => void navigate({ to: "/fotos", search: { novo: "1" } })}
-          >
-            <Plus className="mr-1 size-4" /> Adicionar Foto
-          </Button>
+          {QUICK_ACTIONS.map(({ to, label }) => (
+            <Button
+              key={to}
+              asChild
+              variant="outline"
+              size="sm"
+              className="rounded-full bg-card/90 shadow-xs"
+            >
+              <Link to={to} search={{ novo: "1" }}>
+                <Plus className="mr-1 size-4" /> {label}
+              </Link>
+            </Button>
+          ))}
         </div>
       </section>
 
@@ -199,7 +191,12 @@ function HomePage() {
         </span>
         <div className="flex items-center gap-2">
           {editing && (
-            <Button variant="outline" size="sm" className="rounded-full" onClick={() => setAdding(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={() => setAdding(true)}
+            >
               <Plus className="mr-1 size-3.5" /> Adicionar widget
             </Button>
           )}

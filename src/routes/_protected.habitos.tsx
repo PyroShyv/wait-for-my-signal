@@ -106,7 +106,7 @@ function MonthlyHistoryDialog({
   onClose,
 }: {
   habit: Habit;
-  doneDates: Set<string>;
+  doneDates: ReadonlySet<string>;
   streakCount: number;
   onToggle: (date: string) => void;
   onClose: () => void;
@@ -337,30 +337,19 @@ function HabitsPage() {
                     ))}
                   </div>
 
-                  <div className="flex gap-2">
-                    <Button
-                      variant={doneToday ? "outline" : "default"}
-                      className="flex-1 rounded-full"
-                      onClick={() => void h.toggle(x.id, todayIso)}
-                    >
-                      {doneToday ? (
-                        <>
-                          <Check className="mr-1.5 size-4" /> Feito hoje
-                        </>
-                      ) : (
-                        "Marcar hoje"
-                      )}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="rounded-full"
-                      onClick={() => setCalendarHabit(x)}
-                      aria-label="Ver calendário mensal"
-                    >
-                      <CalendarDays className="size-4" />
-                    </Button>
-                  </div>
+                  <Button
+                    variant={doneToday ? "outline" : "default"}
+                    className="w-full rounded-full"
+                    onClick={() => void h.toggle(x.id, todayIso)}
+                  >
+                    {doneToday ? (
+                      <>
+                        <Check className="mr-1.5 size-4" /> Feito hoje
+                      </>
+                    ) : (
+                      "Marcar hoje"
+                    )}
+                  </Button>
                 </CardContent>
               </Card>
             );

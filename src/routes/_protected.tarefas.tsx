@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import type { Database } from "@/integrations/supabase/types";
 import { useTable } from "@/lib/data";
 import { fmtDate, today } from "@/lib/dates";
-import { PRIO_LABELS } from "@/components/Widgets";
+import { compareTasks, isOverdue, PRIO_LABELS } from "@/lib/tasks";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState, PageHeader, PageLoading } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 type Task = Database["public"]["Tables"]["tasks"]["Row"];
-const RANK: Record<string, number> = { alta: 0, media: 1, baixa: 2 };
 const CATEGORIES = ["Casa", "Estudos", "Trabalho", "Saúde", "Pessoal", "Outros"] as const;
 const NONE = "__none__";
 
@@ -174,12 +173,7 @@ function TasksPage() {
           filter === "pendentes" ? !t.completed : filter === "concluidas" ? t.completed : true,
         )
         .filter((t) => category === NONE || t.category === category)
-        .sort(
-          (a, b) =>
-            Number(a.completed) - Number(b.completed) ||
-            (RANK[a.priority] ?? 1) - (RANK[b.priority] ?? 1) ||
-            (a.due_date || "9999").localeCompare(b.due_date || "9999"),
-        ),
+        .sort(compareTasks),
     [rows, filter, category],
   );
 
@@ -268,14 +262,19 @@ function TasksPage() {
                 <div className="mt-0.5 flex flex-wrap gap-3 text-xs text-muted-foreground">
                   {t.category && <span>{t.category}</span>}
                   {t.due_date && (
-                    <span className={cn(!t.completed && t.due_date < todayIso && "text-destructive font-medium")}>
+                    <span className={cn(isOverdue(t, todayIso) && "font-medium text-destructive")}>
                       📅 {fmtDate(t.due_date)}
                     </span>
                   )}
                   {t.description && <span className="truncate">{t.description}</span>}
                 </div>
               </div>
-              <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", `prio-${t.priority}`)}>
+              <span
+                className={cn(
+                  "rounded-full px-2.5 py-0.5 text-xs font-medium",
+                  `prio-${t.priority}`,
+                )}
+              >
                 {PRIO_LABELS[t.priority] ?? t.priority}
               </span>
               <Button

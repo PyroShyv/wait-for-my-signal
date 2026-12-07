@@ -19,7 +19,8 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCustomization } from "@/context/CustomizationContext";
-import { SignedImg } from "@/lib/storage";
+import { SignedImg } from "@/components/SignedImg";
+import { useDueTasks } from "@/lib/data";
 import { today } from "@/lib/dates";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -73,6 +74,7 @@ function SearchBox() {
       setResults([]);
       return;
     }
+    let alive = true;
     const t = setTimeout(async () => {
       const pattern = `%${term}%`;
       const [d, k, m, g, f] = await Promise.all([
@@ -102,11 +104,14 @@ function SearchBox() {
           .or(`title.ilike.${pattern},content.ilike.${pattern}`)
           .limit(4),
       ]);
+      // A newer search was typed while this one was on its way: drop the old answer.
+      if (!alive) return;
       const tag = (
         rows: { id: string; title: string }[] | null,
         kind: string,
         to: NavRoute,
-      ): SearchHit[] => (rows ?? []).map((r) => ({ key: `${kind}-${r.id}`, kind, title: r.title, to }));
+      ): SearchHit[] =>
+        (rows ?? []).map((r) => ({ key: `${kind}-${r.id}`, kind, title: r.title, to }));
       setResults([
         ...tag(d.data, "Diário", "/diario"),
         ...tag(k.data, "Tarefa", "/tarefas"),
@@ -115,7 +120,10 @@ function SearchBox() {
         ...tag(f.data, "Favorito", "/favoritos"),
       ]);
     }, 280);
-    return () => clearTimeout(t);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
   }, [q]);
 
   return (
@@ -168,22 +176,8 @@ function SearchBox() {
 
 function NotificationsBell() {
   const [open, setOpen] = useState(false);
-  const [items, setItems] = useState<{ id: string; title: string; due_date: string | null }[]>([]);
-  const location = useLocation();
+  const items = useDueTasks();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    void supabase
-      .from("tasks")
-      .select("id,title,due_date")
-      .eq("completed", false)
-      .not("due_date", "is", null)
-      .lte("due_date", today())
-      .order("due_date")
-      .limit(8)
-      .then(({ data }) => setItems(data ?? []));
-  }, [location.pathname]);
-
   const todayIso = today();
 
   return (
@@ -285,16 +279,11 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 
       <div className="cantinho-card mt-auto mb-2 border bg-card p-3 text-center">
         <p className="text-xs text-muted-foreground">Personalize seu espaço!</p>
-        <Button
-          size="sm"
-          className="mt-2 w-full rounded-full"
-          onClick={() => {
-            onNavigate?.();
-            void navigate({ to: "/personalizar" });
-          }}
-        >
-          <Palette className="mr-1.5 size-3.5" />
-          Personalizar
+        <Button asChild size="sm" className="mt-2 w-full rounded-full">
+          <Link to="/personalizar" onClick={onNavigate}>
+            <Palette className="mr-1.5 size-3.5" />
+            Personalizar
+          </Link>
         </Button>
       </div>
 
@@ -314,7 +303,6 @@ export function AppLayout() {
   const { profile } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
-  const navigate = useNavigate();
 
   useEffect(() => {
     setMobileOpen(false);
@@ -352,9 +340,8 @@ export function AppLayout() {
           <SearchBox />
           <div className="ml-auto flex items-center gap-2">
             <NotificationsBell />
-            <button
-              type="button"
-              onClick={() => void navigate({ to: "/configuracoes" })}
+            <Link
+              to="/configuracoes"
               aria-label="Abrir perfil e configurações"
               className="flex size-9 items-center justify-center overflow-hidden rounded-full bg-foreground text-sm font-semibold text-background shadow-xs transition-transform hover:scale-105"
             >
@@ -363,7 +350,7 @@ export function AppLayout() {
               ) : (
                 initial
               )}
-            </button>
+            </Link>
           </div>
         </header>
         <main className="mx-auto max-w-6xl px-4 pt-5 pb-14 md:px-7">

@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -47,6 +48,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [recovery, setRecovery] = useState(false);
   const user = session?.user ?? null;
+  const userId = user?.id ?? null;
+  // The session object is replaced on every token refresh; keep the latest user at hand
+  // without making the profile reload each time.
+  const userRef = useRef(user);
+  userRef.current = user;
 
   useEffect(() => {
     let alive = true;
@@ -86,8 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(existing);
       return;
     }
-    const metaName =
-      typeof u.user_metadata?.["name"] === "string" ? u.user_metadata["name"] : null;
+    const metaName = typeof u.user_metadata?.["name"] === "string" ? u.user_metadata["name"] : null;
     const fallbackName = metaName || (u.email ? u.email.split("@")[0] : "Visitante") || "Visitante";
     const { data: created } = await supabase
       .from("profiles")
@@ -98,12 +103,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (user) {
-      void loadProfile(user);
+    const current = userRef.current;
+    if (userId && current) {
+      void loadProfile(current);
     } else {
       setProfile(null);
     }
-  }, [user, loadProfile]);
+  }, [userId, loadProfile]);
 
   const signOut = useCallback(async () => {
     await queryClient.cancelQueries();

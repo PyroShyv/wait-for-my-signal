@@ -1,6 +1,6 @@
-# Wait for My Signal
+# Meu Cantinho
 
-não faça nada até eu mandar
+Seu espaço pessoal: diário, tarefas, metas, hábitos, fotos, favoritos e personalização.
 
 This project was built with [Lovable](https://lovable.dev).
 

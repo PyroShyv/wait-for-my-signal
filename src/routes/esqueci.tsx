@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useAuth } from "@/context/AuthContext";
-import { AuthShell, isValidEmail, translateAuthError } from "@/components/AuthShell";
+import { AuthShell } from "@/components/AuthShell";
+import { isValidEmail, translateAuthError } from "@/lib/auth-errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,7 +69,10 @@ function ForgotPage() {
           />
         </div>
         {err && (
-          <div role="alert" className="rounded-xl bg-destructive/15 px-3 py-2 text-sm text-destructive">
+          <div
+            role="alert"
+            className="rounded-xl bg-destructive/15 px-3 py-2 text-sm text-destructive"
+          >
             {err}
           </div>
         )}
