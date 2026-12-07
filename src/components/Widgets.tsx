@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Flame, ImagePlus, Music, Palette, Plus } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Flame, ImagePlus, Music, Palette, Play, Plus, Search, Square } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { useCustomization } from "@/context/CustomizationContext";
+import { useMusic } from "@/context/MusicContext";
 import type { WidgetItem } from "@/lib/customization";
 import { useHabits, useTable } from "@/lib/data";
 import { toEmbedUrl } from "@/lib/links";
+import { searchSongs } from "@/lib/music.functions";
+import { youtubeWatchUrl, type SongHit } from "@/lib/youtube-search";
 import { PRIO_LABELS } from "@/lib/tasks";
 import { iso, today } from "@/lib/dates";
 import { uploadImage } from "@/lib/storage";
@@ -417,53 +422,123 @@ function MusicWidget({
   data?: Record<string, unknown>;
   onData: (patch: Record<string, unknown>) => void;
 }) {
-  const [url, setUrl] = useState("");
-  const savedUrl = typeof data?.["url"] === "string" ? data["url"] : "";
-  const src = savedUrl ? toEmbedUrl(savedUrl) : null;
+  const [text, setText] = useState("");
+  const [hits, setHits] = useState<SongHit[] | null>(null);
+  const { track, play, stop } = useMusic();
+  const search = useServerFn(searchSongs);
+  const find = useMutation({ mutationFn: (query: string) => search({ data: { query } }) });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const savedUrl = typeof data?.["url"] === "string" ? data["url"] : "";
+  const savedTitle = typeof data?.["title"] === "string" ? data["title"] : "";
+  const hasSaved = savedUrl !== "" && toEmbedUrl(savedUrl) !== null;
+  const playingSaved = track?.url === savedUrl && hasSaved;
+
+  const choose = (url: string, title: string) => {
+    if (!play(url, title)) return;
+    onData({ url, title });
+    setText("");
+    setHits(null);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!toEmbedUrl(url)) {
-      toast.error("Cole um link válido do Spotify ou YouTube.");
+    const value = text.trim();
+    if (toEmbedUrl(value)) {
+      choose(value, "");
       return;
     }
-    onData({ url: url.trim() });
-    setUrl("");
+    if (value.length < 2) {
+      toast.error("Digite o nome da música.");
+      return;
+    }
+    try {
+      const res = await find.mutateAsync(value.slice(0, 120));
+      if (res.error) toast.error("Não consegui buscar no YouTube agora. Tente de novo.");
+      setHits(res.error ? null : res.songs);
+    } catch {
+      toast.error("Não consegui buscar no YouTube agora. Tente de novo.");
+    }
   };
 
   return (
     <div className="space-y-2.5">
       <WidgetHead title="Minha música" icon={<Music className="size-4 text-primary" />} />
-      {src ? (
-        <>
-          <iframe
-            title="Player de música"
-            src={src}
-            className="h-[152px] w-full rounded-xl border-0"
-            allow="encrypted-media; autoplay"
-            loading="lazy"
-          />
+      {hasSaved && (
+        <div className="flex items-center gap-2 rounded-xl border bg-secondary/40 px-2.5 py-2">
+          <span className="min-w-0 flex-1 truncate text-sm text-foreground">
+            {savedTitle || "Minha playlist"}
+          </span>
           <Button
-            variant="outline"
             size="sm"
-            className="rounded-full"
-            onClick={() => onData({ url: "" })}
+            variant={playingSaved ? "outline" : "default"}
+            className="shrink-0 rounded-full"
+            onClick={() => (playingSaved ? stop() : play(savedUrl, savedTitle))}
           >
-            Trocar playlist
+            {playingSaved ? (
+              <>
+                <Square className="mr-1.5 size-3.5" />
+                Parar
+              </>
+            ) : (
+              <>
+                <Play className="mr-1.5 size-3.5" />
+                Tocar
+              </>
+            )}
           </Button>
-        </>
-      ) : (
-        <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
-          <Input
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="Link do Spotify ou YouTube"
-            className="h-8 text-xs"
-          />
-          <Button type="submit" size="sm" className="rounded-full">
-            Ok
-          </Button>
-        </form>
+        </div>
+      )}
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex items-center gap-1.5">
+        <Input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={300}
+          placeholder="Nome da música ou link"
+          aria-label="Nome da música ou link"
+          className="h-8 text-xs"
+        />
+        <Button
+          type="submit"
+          size="icon"
+          variant="secondary"
+          className="size-8 shrink-0 rounded-full"
+          disabled={find.isPending}
+          aria-label="Buscar música"
+        >
+          <Search className="size-4" />
+        </Button>
+      </form>
+      {find.isPending && <p className="text-xs text-muted-foreground">Buscando…</p>}
+      {!find.isPending && hits && hits.length === 0 && (
+        <p className="text-xs text-muted-foreground">Nenhuma música encontrada.</p>
+      )}
+      {!find.isPending && hits && hits.length > 0 && (
+        <ul className="max-h-56 space-y-1 overflow-y-auto">
+          {hits.map((h) => (
+            <li key={h.id}>
+              <button
+                type="button"
+                onClick={() => choose(youtubeWatchUrl(h.id), h.title)}
+                className="flex w-full items-center gap-2 rounded-lg p-1.5 text-left hover:bg-secondary"
+              >
+                <img
+                  src={`https://i.ytimg.com/vi/${h.id}/default.jpg`}
+                  alt=""
+                  loading="lazy"
+                  className="h-9 w-12 shrink-0 rounded-md object-cover"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-medium text-foreground">
+                    {h.title}
+                  </span>
+                  <span className="block truncate text-[11px] text-muted-foreground">
+                    {[h.channel, h.duration].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

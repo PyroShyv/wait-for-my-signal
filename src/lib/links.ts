@@ -40,3 +40,11 @@ export function toEmbedUrl(rawUrl: string): string | null {
   }
   return null;
 }
+
+/** Makes a YouTube player address start by itself; other players are returned unchanged. */
+export function withAutoplay(embedUrl: string): string {
+  const u = new URL(embedUrl);
+  if (!isHost(u.hostname, "youtube.com")) return embedUrl;
+  u.searchParams.set("autoplay", "1");
+  return u.href;
+}

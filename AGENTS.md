@@ -37,3 +37,5 @@ use the editor.
 - Depend on `user.id`, never on the `user` or `session` object, in effects and query keys. Why: the session object is replaced on every token refresh and would reload everything.
 - Replace or delete a stored file only after the row that points to it was saved or removed. Why: a failed save must not leave a row pointing at a deleted image.
 - Keep only the `src/components/ui` components that are imported; add one (and its package) when first needed. Why: unused template components and packages were removed on purpose.
+- The music player is the single iframe in `MusicDock`, mounted in `AppLayout` and driven by `MusicContext`; widgets and pages only call `play`/`stop`. Why: an iframe inside a page stops when the page changes.
+- Song search by name calls YouTube's keyless web search from `src/lib/music.server.ts`, behind a signed-in server function. Why: no API key to manage; if YouTube blocks it, swap this one file for the official API.

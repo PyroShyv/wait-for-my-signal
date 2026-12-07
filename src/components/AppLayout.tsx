@@ -19,6 +19,8 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/context/AuthContext";
 import { useCustomization } from "@/context/CustomizationContext";
+import { MusicProvider } from "@/context/MusicContext";
+import { MusicDock } from "@/components/MusicDock";
 import { SignedImg } from "@/components/SignedImg";
 import { useDueTasks } from "@/lib/data";
 import { today } from "@/lib/dates";
@@ -314,49 +316,52 @@ export function AppLayout() {
   );
 
   return (
-    <div className="grid min-h-screen grid-cols-1 md:grid-cols-[240px_1fr]">
-      <aside className="cantinho-chrome sticky top-0 hidden h-screen overflow-y-auto border-r bg-sidebar md:block">
-        <SidebarBody />
-      </aside>
+    <MusicProvider>
+      <div className="grid min-h-screen grid-cols-1 md:grid-cols-[240px_1fr]">
+        <aside className="cantinho-chrome sticky top-0 hidden h-screen overflow-y-auto border-r bg-sidebar md:block">
+          <SidebarBody />
+        </aside>
 
-      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="w-64 bg-sidebar p-0">
-          <SheetTitle className="sr-only">Menu de navegação</SheetTitle>
-          <SidebarBody onNavigate={() => setMobileOpen(false)} />
-        </SheetContent>
-      </Sheet>
+        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+          <SheetContent side="left" className="w-64 bg-sidebar p-0">
+            <SheetTitle className="sr-only">Menu de navegação</SheetTitle>
+            <SidebarBody onNavigate={() => setMobileOpen(false)} />
+          </SheetContent>
+        </Sheet>
 
-      <div className="min-w-0">
-        <header className="cantinho-chrome sticky top-0 z-20 flex items-center gap-3 border-b bg-background/85 px-4 py-2.5 backdrop-blur-md md:px-6">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="rounded-full md:hidden"
-            onClick={() => setMobileOpen(true)}
-            aria-label="Abrir menu"
-          >
-            <Menu className="size-5" />
-          </Button>
-          <SearchBox />
-          <div className="ml-auto flex items-center gap-2">
-            <NotificationsBell />
-            <Link
-              to="/configuracoes"
-              aria-label="Abrir perfil e configurações"
-              className="flex size-9 items-center justify-center overflow-hidden rounded-full bg-foreground text-sm font-semibold text-background shadow-xs transition-transform hover:scale-105"
+        <div className="min-w-0">
+          <header className="cantinho-chrome sticky top-0 z-20 flex items-center gap-3 border-b bg-background/85 px-4 py-2.5 backdrop-blur-md md:px-6">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-full md:hidden"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Abrir menu"
             >
-              {profile?.avatar_url ? (
-                <SignedImg path={profile.avatar_url} alt="" className="size-full object-cover" />
-              ) : (
-                initial
-              )}
-            </Link>
-          </div>
-        </header>
-        <main className="mx-auto max-w-6xl px-4 pt-5 pb-14 md:px-7">
-          <Outlet />
-        </main>
+              <Menu className="size-5" />
+            </Button>
+            <SearchBox />
+            <div className="ml-auto flex items-center gap-2">
+              <NotificationsBell />
+              <Link
+                to="/configuracoes"
+                aria-label="Abrir perfil e configurações"
+                className="flex size-9 items-center justify-center overflow-hidden rounded-full bg-foreground text-sm font-semibold text-background shadow-xs transition-transform hover:scale-105"
+              >
+                {profile?.avatar_url ? (
+                  <SignedImg path={profile.avatar_url} alt="" className="size-full object-cover" />
+                ) : (
+                  initial
+                )}
+              </Link>
+            </div>
+          </header>
+          <main className="mx-auto max-w-6xl px-4 pt-5 pb-14 md:px-7">
+            <Outlet />
+          </main>
+        </div>
       </div>
-    </div>
+      <MusicDock />
+    </MusicProvider>
   );
 }
